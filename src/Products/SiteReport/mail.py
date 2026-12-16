@@ -86,8 +86,9 @@ def pinned(ask, hosts):
 	"""[(host, has a DANE record, its answer is signed and verified)] for the first mail servers."""
 	result = []
 	for host in hosts[:4]:
-		found = ask(f"_25._tcp.{host}", "TLSA")
-		result.append((host, bool(found), found.secure))
+		name = f"_25._tcp.{host}"
+		found = ask(name, "TLSA")
+		result.append((host, bool(found), names.verified(ask, name, "TLSA", found)))
 	return result
 
 

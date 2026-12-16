@@ -13,7 +13,7 @@
 		Products.SiteReport
 
 	[versions]
-	Products.SiteReport = 1.0.0
+	Products.SiteReport = 1.0.1
 
 Pin the other packages too. Run buildout and restart Zope. For reports by email, use `Products.SiteReport[mail]`: it brings `Products.MailHost`.
 

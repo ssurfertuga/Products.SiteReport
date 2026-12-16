@@ -67,10 +67,37 @@ class Rows(Base):
 		self.assertEqual(self.network(registries=data)["Network owner"]["value"], "NET-1")
 
 	def test_dnssec(self):
-		ds = {"site.example DS": ["1 8 2 " + "00" * 32], "site.example DNSKEY": [KEY]}
-		for records, rating in ((ds, "good"), ({}, "improve"), ({"site.example DS": None, "site.example DNSKEY": None}, "problem")):
-			self.assertEqual(self.network(records)["DNSSEC"]["rating"], rating, records)
-		self.assertEqual(self.network(ds)["DNSSEC"]["value"], "signed")
+		ds = {"site.example SOA": [SOA], "site.example DS": ["1 8 2 " + "00" * 32]}
+		for records, rating, value in (
+			({**ds, "secure": ["site.example"]}, "good", "signed, and the signatures are right"), (ds, "good", "signed"), ({}, "improve", "not signed"),
+			({**ds, "failing": ["site.example"]}, "problem", "the signatures are wrong"),
+		):
+			row = self.network(records)["DNSSEC"]
+			self.assertEqual((row["rating"], row["value"]), (rating, value), records)
+
+	def test_wrong_signatures_need_proof(self):
+		silent, failed = net.SiteError("the name servers gave no answer"), names.ServerFailure("the name servers failed to answer")
+		yes, verified, no = names.Found("site.example", ["x"]), names.Found("site.example", ["x"], True), names.Found()
+
+		def signature(**answers):
+			"""answers: SOA, DS with verification, SOA_, DS_ without; a list is used up one by one."""
+			def ask(name, kind, verify=True):
+				answer = answers[kind if verify else kind + "_"]
+				answer = answer.pop(0) if isinstance(answer, list) else answer
+				if isinstance(answer, Exception):
+					raise answer
+				return answer
+			return network.signature(ask, "site.example")
+
+		self.assertEqual(signature(SOA=failed, SOA_=yes), network.BROKEN)
+		self.assertEqual(signature(SOA=verified), network.SIGNED)
+		for error in (silent, failed):                              # only the question for DS fails: some name servers do that
+			self.assertEqual(signature(SOA=yes, SOA_=yes, DS=error, DS_=yes), network.UNVERIFIED)
+			self.assertEqual(signature(SOA=yes, SOA_=yes, DS=error, DS_=no), network.UNSIGNED)
+		self.assertEqual(signature(SOA=yes, SOA_=verified, DS=failed), network.SIGNED)          # systemd-resolved: passes the confirmation on only this way
+		for answers in ({"SOA": [failed, yes], "SOA_": yes}, {"SOA": silent}, {"SOA": failed, "SOA_": no}, {"SOA": yes, "SOA_": silent, "DS": silent, "DS_": silent}):
+			with self.assertRaises(net.SiteError):                  # could not be checked
+				signature(**answers)
 
 	def test_registration(self):
 		for events, rating in (([{"eventAction": "expiration", "eventDate": soon(-2)}], "problem"), ([{"eventAction": "expiration", "eventDate": soon(5)}], "improve")):

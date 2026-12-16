@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.1 (2026-12-16)
+
+- Fixed: DNSSEC was reported as "the signatures are wrong" when the name servers of the computer didn't answer one of the questions. Now that needs proof.
+- On computers that use systemd-resolved, as many Ubuntu servers do, the report can now say that signatures are right, for DNSSEC and DANE.
+
 ## 1.0.0 (2026-12-16)
 
 First release.

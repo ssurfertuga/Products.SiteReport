@@ -5,6 +5,7 @@ import threading
 import dns.exception
 import dns.flags
 import dns.name
+import dns.rcode
 import dns.rdatatype
 import dns.resolver
 import dns.reversename
@@ -14,6 +15,10 @@ from Products.SiteReport.net import clean
 
 SECONDS = 5                  # for one question
 MOST = 50                    # records kept of one answer
+
+
+class ServerFailure(SiteError):
+	"""The name servers answered that they failed (SERVFAIL). Those that verify signatures say this when the signatures are wrong, but not only then."""
 
 
 class Found:
@@ -37,9 +42,24 @@ def query(name, kind, seconds, verify=True):
 		answer = resolver.resolve(dns.name.from_text(name), kind, raise_on_no_answer=False, search=False)
 	except dns.resolver.NXDOMAIN:
 		return Found()
+	except dns.resolver.NoNameservers as exc:
+		responses = [error[4] for error in exc.kwargs.get("errors", ()) if len(error) > 4 and error[4] is not None]
+		if any(response.rcode() == dns.rcode.SERVFAIL for response in responses):
+			raise ServerFailure("the name servers failed to answer") from None
+		raise SiteError("the name servers gave no answer") from None
 	except (dns.exception.DNSException, OSError, UnicodeError, ValueError):
 		raise SiteError("the name servers gave no answer") from None
 	return Found(answer.canonical_name.to_text(omit_final_dot=True).lower(), answer.rrset or (), bool(answer.response.flags & dns.flags.AD))
+
+
+def verified(ask, name, kind, found):
+	"""Whether the signatures of this answer were verified. Some name servers, such as systemd-resolved, pass that on only when they needn't verify themselves."""
+	if found.secure or not found:
+		return found.secure
+	try:
+		return ask(name, kind, verify=False).secure
+	except SiteError:
+		return False
 
 
 def text(record):

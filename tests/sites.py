@@ -130,7 +130,7 @@ def slowly(data, pause=0.2):
 def internet(http=None, https=None, authority=None, names=None, records=None, registries=None):
 	"""In this block every name leads to the given servers. names: host -> addresses, for those that differ.
 
-	records: {"name TYPE": [records as text]}, or None for "no answer"; a name in the list secure has verified answers.
+	records: {"name TYPE": [records as text]}, or None for "no answer"; a name in the list secure has verified answers, one in the list failing only a failure (SERVFAIL) while signatures are verified.
 	registries: {address: answer of the registry}.
 	"""
 	dialled = []
@@ -138,6 +138,8 @@ def internet(http=None, https=None, authority=None, names=None, records=None, re
 
 	def query(name, kind, seconds, verify=True):
 		found = records.get(f"{name} {kind}", [])
+		if verify and name in records.get("failing", ()):
+			raise names_module.ServerFailure("the name servers failed to answer")
 		if found is None and verify:
 			raise net.SiteError("the name servers gave no answer")
 		owner = records.get(f"{name} CNAME", [name])[0]

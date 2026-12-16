@@ -23,17 +23,27 @@ def points_back(ask, address):
 
 
 def signature(ask, domain):
-	"""Whether the domain is signed (DNSSEC), and whether the signatures are right."""
+	"""Whether the domain is signed (DNSSEC), and whether the signatures are right.
+
+	They count as wrong only with proof: the name servers fail, twice, to answer the simplest question, and answer it when asked not to verify.
+	No answer to another question proves nothing: some name servers don't pass on DS and DNSKEY well.
+	"""
+	try:
+		own = ask(domain, "SOA")
+	except names.ServerFailure:
+		if ask(domain, "SOA", verify=False):
+			try:
+				ask(domain, "SOA")
+			except names.ServerFailure:
+				return BROKEN
+		raise
+	if names.verified(ask, domain, "SOA", own):
+		return SIGNED
 	try:
 		signed = ask(domain, "DS")
-		keys = ask(domain, "DNSKEY")
 	except SiteError:
-		if ask(domain, "SOA", verify=False):          # only without verification: the signatures are wrong
-			return BROKEN
-		raise
-	if not signed:
-		return UNSIGNED
-	return SIGNED if keys.secure else UNVERIFIED
+		signed = ask(domain, "DS", verify=False)
+	return UNVERIFIED if signed else UNSIGNED
 
 
 def authorities(ask, host):

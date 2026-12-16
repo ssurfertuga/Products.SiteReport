@@ -272,7 +272,7 @@ def network_section(addresses, domain, steps, located, chain):
 	found, why = settled(steps["signature"])
 	rows.append({
 		network.SIGNED: row("DNSSEC", "signed, and the signatures are right", GOOD),
-		network.UNVERIFIED: row("DNSSEC", "signed", GOOD, "", "", "the name servers of this computer don't verify signatures"),
+		network.UNVERIFIED: row("DNSSEC", "signed", GOOD, "", "", "the name servers of this computer didn't verify the signatures"),
 		network.UNSIGNED: row("DNSSEC", "not signed", IMPROVE, "Switch on DNSSEC: it stops others from faking the answers about your domain."),
 		network.BROKEN: row("DNSSEC", "the signatures are wrong", PROBLEM, "Many visitors can't reach the domain. Correct the DS record at the registrar, or remove it."),
 	}.get(found) or unknown("DNSSEC", why))
