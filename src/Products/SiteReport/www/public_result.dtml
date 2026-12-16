@@ -1,0 +1,87 @@
+<dtml-with sitereport_data mapping><div class="sitereport">
+	<dtml-if r_gone>
+		<dtml-if r_new>
+			<p class="sitereport-note">This report is no longer available, so a new one is made. If nothing happens, press Check.</p>
+		<dtml-else>
+			<p class="sitereport-note">This report is no longer available. Please check the site again.</p>
+		</dtml-if>
+	<dtml-else>
+		<h2><dtml-var r_name html_quote></h2>
+		<dtml-if r_sent>
+			<p class="sitereport-note sitereport-sent">The email is on its way.</p>
+		</dtml-if>
+		<dtml-if r_busy>
+			<p class="sitereport-note" role="status">The check is running. This page reloads by itself.</p>
+		<dtml-elif r_error>
+			<p class="sitereport-error" role="alert"><dtml-var r_error html_quote></p>
+		</dtml-if>
+		<dtml-if r_counts>
+			<p class="sitereport-time">Checked on <time datetime="<dtml-var r_stamp html_quote>"><dtml-var r_time html_quote></time></p>
+			<dtml-if r_again>
+				<dtml-comment>The button belongs to the form above, so its additions (a captcha) are sent too. data-wait: seconds until a check is possible.</dtml-comment>
+				<p class="sitereport-again">
+					<button type="submit" form="sitereport-form" name="site_report_again" value="<dtml-var r_again html_quote>"<dtml-if r_wait> disabled data-wait="<dtml-var r_wait html_quote>"</dtml-if>>Check again</button>
+					<dtml-if r_wait>
+						<span class="sitereport-wait">possible from <time datetime="<dtml-var r_from_stamp html_quote>"><dtml-var r_from html_quote></time></span>
+					</dtml-if>
+				</p>
+			</dtml-if>
+			<dtml-if r_mail>
+				<p class="sitereport-tomail"><a href="<dtml-var r_mail html_quote>" rel="nofollow">Send by email</a></p>
+			</dtml-if>
+			<ul class="sitereport-summary">
+				<dtml-in r_counts mapping>
+					<li class="sitereport-<dtml-var n_rating html_quote>"><span class="sitereport-rating"><dtml-var n_rating html_quote></span> <dtml-var n_number html_quote></li>
+				</dtml-in>
+			</ul>
+			<nav class="sitereport-contents" aria-label="Parts of the report">
+				<ul>
+					<dtml-in r_sections mapping>
+						<li><a href="#sitereport-<dtml-var s_id html_quote>"><dtml-var s_title html_quote></a></li>
+					</dtml-in>
+				</ul>
+			</nav>
+		</dtml-if>
+		<dtml-if r_problems>
+			<section class="sitereport-first">
+				<h3>First of all</h3>
+				<ul>
+					<dtml-in r_problems mapping>
+						<li><a href="#sitereport-<dtml-var b_section html_quote>"><dtml-var b_name html_quote></a>: <dtml-var b_value html_quote></li>
+					</dtml-in>
+				</ul>
+			</section>
+		</dtml-if>
+		<dtml-in r_sections mapping>
+			<section class="sitereport-section" id="sitereport-<dtml-var s_id html_quote>">
+				<h3><dtml-var s_title html_quote></h3>
+				<table>
+					<tbody>
+						<dtml-in s_rows mapping>
+							<tr class="sitereport-row sitereport-<dtml-var w_rating html_quote>">
+								<th scope="row"><dtml-var w_name html_quote></th>
+								<td class="sitereport-rating"><dtml-var w_rating html_quote></td>
+								<td>
+									<span class="sitereport-value"><dtml-var w_value html_quote></span>
+									<dtml-if w_certainty>
+										<span class="sitereport-certainty"><dtml-var w_certainty html_quote></span>
+									</dtml-if>
+									<dtml-if w_source>
+										<small class="sitereport-source"><dtml-var w_source html_quote></small>
+									</dtml-if>
+									<dtml-if w_advice>
+										<p class="sitereport-advice"><dtml-var w_advice html_quote></p>
+									</dtml-if>
+								</td>
+							</tr>
+						</dtml-in>
+					</tbody>
+				</table>
+			</section>
+		</dtml-in>
+		<dtml-if r_credit>
+			<p class="sitereport-credit"><a href="<dtml-var r_credit_url html_quote>" target="_blank" rel="noopener"><dtml-var r_credit html_quote></a></p>
+		</dtml-if>
+	</dtml-if>
+</div>
+</dtml-with>

@@ -1,0 +1,54 @@
+# Installation
+
+## What you need
+
+- Zope 6 and Python 3.12 or newer.
+- The packages `cryptography`, `dnspython` and `maxminddb`. With buildout or pip they come along; `cryptography` also needs `cffi` and `pycparser`.
+- From your server to the internet: http and https (ports 80 and 443), and DNS. No other connections are made.
+
+## With buildout
+
+	[zope]
+	eggs =
+		Products.SiteReport
+
+	[versions]
+	Products.SiteReport = 1.0.0
+
+Pin the other packages too. Run buildout and restart Zope. For reports by email, use `Products.SiteReport[mail]`: it brings `Products.MailHost`.
+
+## Add it
+
+1. In the ZMI, open the folder of your website.
+2. Choose *Site Report* in the list of things to add, and give it an id, for example `sitereport`.
+3. Try it in the *Check* tab.
+
+The folder matters: permissions, and methods of your website that you name in the settings, are found from there.
+
+## Location of the sites (optional)
+
+With the free databases *DB-IP Lite*, a report says where a site is. They are files on your server; no address is sent to anybody.
+
+1. Download Country, City and ASN, in the MMDB format, from <https://db-ip.com/db/lite.php>. Each of them is optional. City includes the country; ASN gives the
+number and name of the network.
+2. Unpack them (`gunzip`) into one folder that Zope may read, for example `var/geoip` next to your Zope instance. City needs about 120 MB.
+3. Enter the folder in the settings. The page then says which files are used.
+
+New files come out every month. Put them into the same folder; of several months the newest is used, without a restart. Copy a file under another name first
+(not ending in `.mmdb`) and rename it when it is complete. Old files can be deleted.
+
+Their licence (CC BY 4.0) asks for a link to DB-IP on pages that show the results. The pages of this product have it; in your own layout, show `credit`.
+
+## Behind a proxy
+
+Visitors are told apart by their address. Behind a web server such as nginx, Zope must know the real one: set `trusted-proxy` in the Zope configuration to the
+address of the proxy, and let the proxy send `X-Forwarded-For`. Otherwise all visitors count as one and share its limit.
+
+## Several Zope processes
+
+New reports are in the memory of the process that made them. If several processes serve the same website, a visitor may reach one that doesn't know the report.
+Send each visitor to the same process (for example by address), or let one process serve the page with the report.
+
+## Remove it
+
+Delete the Site Report objects first, then the package. Objects that are still there when the package is gone become broken objects.

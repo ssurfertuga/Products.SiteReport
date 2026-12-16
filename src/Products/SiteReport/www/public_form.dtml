@@ -1,0 +1,39 @@
+<dtml-with sitereport_data mapping><form class="sitereport-form" id="sitereport-form" action="<dtml-var f_action html_quote>" method="post"<dtml-if f_start> data-start="<dtml-var f_start html_quote>"</dtml-if>>
+	<label for="sitereport-address">Website or IP address</label>
+	<input id="sitereport-address" type="text" name="<dtml-var f_name html_quote>" value="<dtml-var f_value html_quote>" placeholder="example.org" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="300">
+	<button type="submit">Check</button>
+	<dtml-comment>The HTML of the website's own method, for example a captcha: the only value that is not quoted.</dtml-comment>
+	<dtml-if f_extra>
+		<dtml-var f_extra>
+	</dtml-if>
+	<dtml-if f_error>
+		<p class="sitereport-error" role="alert"><dtml-var f_error html_quote></p>
+	</dtml-if>
+</form>
+<dtml-if f_start>
+	<dtml-comment>
+		The link of an email whose report is gone: send the form as soon as the page is there. With an addition to the form, only when a
+		captcha has put its answer into a field whose name ends in -response, as Turnstile, hCaptcha and reCAPTCHA do. A script of the
+		website that starts the check itself removes data-start.
+	</dtml-comment>
+	<script>
+		document.addEventListener("DOMContentLoaded", () => {
+			const form = document.getElementById("sitereport-form");
+			const start = () => {
+				if (!form.hasAttribute("data-start")) {
+					return;
+				}
+				const answer = form.querySelector("[name$='-response']");
+				if (form.dataset.start === "captcha" && !(answer && answer.value)) {
+					setTimeout(start, 300);
+					return;
+				}
+				form.removeAttribute("data-start");
+				form.requestSubmit();
+			};
+			form.querySelector("input[type='text']").addEventListener("input", () => form.removeAttribute("data-start"));
+			start();
+		});
+	</script>
+</dtml-if>
+</dtml-with>

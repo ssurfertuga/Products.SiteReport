@@ -1,0 +1,20 @@
+<dtml-with sitereport_data mapping><form class="sitereport-form sitereport-mail" id="sitereport-email" action="<dtml-var m_action html_quote>" method="post" novalidate>
+	<h2>Send this report by email</h2>
+	<input type="hidden" name="site_report_send" value="<dtml-var m_key html_quote>">
+	<label for="sitereport-to">Email address</label>
+	<input id="sitereport-to" type="email" name="site_report_to" value="<dtml-var m_to html_quote>" maxlength="254" autocomplete="email">
+	<fieldset>
+		<legend>Content</legend>
+		<label><input type="radio" name="site_report_content" value="link"<dtml-unless m_complete> checked</dtml-unless>> Link to the report</label>
+		<label><input type="radio" name="site_report_content" value="complete"<dtml-if m_complete> checked</dtml-if>> Complete report as text</label>
+	</fieldset>
+	<button type="submit">Send</button>
+	<a class="sitereport-back" href="<dtml-var m_back html_quote>">Back to the report</a>
+	<dtml-if f_extra>
+		<dtml-var f_extra>
+	</dtml-if>
+	<dtml-if f_error>
+		<p class="sitereport-error" role="alert"><dtml-var f_error html_quote></p>
+	</dtml-if>
+</form>
+</dtml-with>

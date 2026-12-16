@@ -1,0 +1,77 @@
+<dtml-var manage_page_header>
+<dtml-var manage_tabs>
+
+<dtml-comment>All values of the page are in one mapping: names of the site's own objects can't replace them.</dtml-comment>
+<dtml-with sitereport_page mapping>
+	<main class="container-fluid">
+		<dtml-if page_message>
+			<div class="alert alert-success" role="status"><dtml-var page_message html_quote></div>
+		</dtml-if>
+		<dtml-if page_error>
+			<div class="alert alert-danger" role="alert"><dtml-var page_error html_quote></div>
+		</dtml-if>
+		<p class="form-help">
+			A new report is in memory and would be lost in a restart of Zope. After <dtml-var minutes html_quote> minutes it moves into this object, in the ZODB.
+			You can move it earlier: reports moved by hand are kept until you delete them. Of the others, the newest <dtml-var stored html_quote> stay.
+		</p>
+		<dtml-if rows>
+			<form action="<dtml-var here_url html_quote>/manage_removeReports" method="post">
+				<input type="hidden" name="_authenticator" value="<dtml-var form_token html_quote>">
+				<table class="table table-sm">
+					<thead>
+						<tr>
+							<th scope="col"><span class="sr-only">Choose</span></th>
+							<th scope="col">Website</th>
+							<th scope="col">Started</th>
+							<th scope="col">State</th>
+							<th scope="col">Seconds</th>
+							<th scope="col">Problems</th>
+							<th scope="col">Where</th>
+						</tr>
+					</thead>
+					<tbody>
+						<dtml-in rows mapping>
+							<tr>
+								<td><input type="checkbox" name="keys:list" value="<dtml-var p_key html_quote>" aria-label="Choose <dtml-var p_name html_quote>"></td>
+								<td><a href="<dtml-var p_link html_quote>"><dtml-var p_name html_quote></a></td>
+								<td><dtml-var p_time html_quote></td>
+								<td><dtml-var p_state html_quote><dtml-if p_error>: <dtml-var p_error html_quote></dtml-if></td>
+								<td><dtml-var p_seconds html_quote></td>
+								<td><dtml-var p_problems html_quote></td>
+								<td><dtml-var p_where html_quote></td>
+							</tr>
+						</dtml-in>
+					</tbody>
+				</table>
+				<dtml-if asking>
+					<div id="confirm" class="alert alert-danger" role="alert">
+						<p>Delete all reports (<dtml-var total html_quote>), in memory and in the object? This also deletes those moved by hand.</p>
+						<button class="btn btn-danger" type="submit" name="confirmed" value="yes" formaction="<dtml-var here_url html_quote>/manage_removeAllReports">Yes, delete all</button>
+						<a class="btn btn-secondary" href="<dtml-var here_url html_quote>/manage_reports">Cancel</a>
+					</div>
+				<dtml-else>
+					<div class="zmi-controls">
+						<input class="btn btn-primary" type="submit" value="Move the chosen reports into the object" formaction="<dtml-var here_url html_quote>/manage_saveReports">
+						<input class="btn btn-danger" type="submit" value="Delete the chosen reports">
+						<input class="btn btn-danger" type="submit" value="Delete all reports (<dtml-var total html_quote>)" formaction="<dtml-var here_url html_quote>/manage_removeAllReports">
+					</div>
+				</dtml-if>
+			</form>
+			<dtml-if expr="pages > 1">
+				<p>
+					<dtml-if newer>
+						<a href="<dtml-var newer html_quote>">Newer</a>
+					</dtml-if>
+					Page <dtml-var page_number html_quote> of <dtml-var pages html_quote>
+					<dtml-if older>
+						<a href="<dtml-var older html_quote>">Older</a>
+					</dtml-if>
+				</p>
+			</dtml-if>
+		<dtml-else>
+			<p>No reports yet.</p>
+		</dtml-if>
+	</main>
+</dtml-with>
+
+<dtml-var manage_page_footer>

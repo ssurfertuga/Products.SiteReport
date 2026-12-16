@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Products.SiteReport"
+version = "1.0.0"
+description = "Zope product: reports on any website, in the ZMI and inside your own site: network, servers, encryption, mail, with advice"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "ZPL-2.1"
+license-files = ["src/Products/SiteReport/LICENSE.txt", "src/Products/SiteReport/COPYRIGHT.txt"]
+authors = [
+	{name = "Hugo Ramos"},
+]
+dependencies = [
+	"Zope>=6.0",
+	"cryptography>=44",
+	"dnspython>=2.7",
+	"maxminddb>=2.6",
+]
+classifiers = [
+	"Development Status :: 5 - Production/Stable",
+	"Environment :: Web Environment",
+	"Framework :: Zope",
+	"Framework :: Zope :: 6",
+	"Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+mail = ["Products.MailHost"]
+
+[project.urls]
+Homepage = "https://github.com/ssurfertuga/Products.SiteReport"
+Documentation = "https://github.com/ssurfertuga/Products.SiteReport/tree/main/docs"
+Changes = "https://github.com/ssurfertuga/Products.SiteReport/blob/main/CHANGES.md"
+Issues = "https://github.com/ssurfertuga/Products.SiteReport/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"Products.SiteReport" = ["www/*.dtml", "LICENSE.txt", "COPYRIGHT.txt"]

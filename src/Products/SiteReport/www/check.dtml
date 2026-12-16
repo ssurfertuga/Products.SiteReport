@@ -1,0 +1,113 @@
+<dtml-var manage_page_header>
+<dtml-var manage_tabs>
+
+<dtml-comment>All values of the page are in one mapping: names of the site's own objects can't replace them.</dtml-comment>
+<dtml-with sitereport_page mapping>
+	<main class="container-fluid">
+		<dtml-if page_message>
+			<div class="alert alert-success" role="status"><dtml-var page_message html_quote></div>
+		</dtml-if>
+		<dtml-if page_error>
+			<div class="alert alert-danger" role="alert"><dtml-var page_error html_quote></div>
+		</dtml-if>
+		<form action="<dtml-var here_url html_quote>/manage_startCheck" method="post" class="form-inline mb-3">
+			<input type="hidden" name="_authenticator" value="<dtml-var form_token html_quote>">
+			<label for="address" class="mr-2">Website or IP address</label>
+			<input id="address" class="form-control mr-2" type="text" name="address" size="40" value="<dtml-var address html_quote>" placeholder="example.org">
+			<input class="btn btn-primary mr-3" type="submit" value="Check">
+			<label><input class="mr-1" type="checkbox" name="again" value="1"> Check again, even if there is a saved report</label>
+		</form>
+		<dtml-if shown>
+			<dtml-if r_gone>
+				<div class="alert alert-info">This report is no longer in memory. Check the site again.</div>
+			<dtml-else>
+				<h3><dtml-var r_name html_quote></h3>
+				<dtml-if r_busy>
+					<div class="alert alert-info" role="status">The check is running. This page reloads by itself.</div>
+				<dtml-elif r_error>
+					<div class="alert alert-danger" role="alert"><dtml-var r_error html_quote></div>
+				<dtml-else>
+					<p class="text-muted">Checked on <dtml-var r_time html_quote> in <dtml-var r_seconds html_quote> seconds.</p>
+				</dtml-if>
+				<dtml-if r_counts>
+					<p>
+						<dtml-in r_counts mapping>
+							<span class="badge <dtml-var n_badge html_quote>"><dtml-var n_rating html_quote></span> <dtml-var n_number html_quote> &nbsp;
+						</dtml-in>
+					</p>
+					<ul class="nav nav-pills mb-3">
+						<dtml-in r_sections mapping>
+							<li class="nav-item"><a class="nav-link py-1 px-2" href="#sitereport-<dtml-var s_id html_quote>"><dtml-var s_title html_quote></a></li>
+						</dtml-in>
+					</ul>
+				</dtml-if>
+				<dtml-if r_problems>
+					<div class="alert alert-danger">
+						<strong>First of all</strong>
+						<ul class="mb-0">
+							<dtml-in r_problems mapping>
+								<li><a class="alert-link" href="#sitereport-<dtml-var b_section html_quote>"><dtml-var b_name html_quote></a>: <dtml-var b_value html_quote></li>
+							</dtml-in>
+						</ul>
+					</div>
+				</dtml-if>
+				<dtml-in r_sections mapping>
+					<h4 class="mt-4" id="sitereport-<dtml-var s_id html_quote>"><dtml-var s_title html_quote></h4>
+					<table class="table table-sm">
+						<tbody>
+							<dtml-in s_rows mapping>
+								<tr>
+									<th scope="row" style="width:16em"><dtml-var w_name html_quote></th>
+									<td style="width:5em"><span class="badge <dtml-var w_badge html_quote>"><dtml-var w_rating html_quote></span></td>
+									<td style="overflow-wrap:anywhere">
+										<dtml-var w_value html_quote>
+										<dtml-if w_certainty>
+											<span class="badge badge-secondary"><dtml-var w_certainty html_quote></span>
+										</dtml-if>
+										<dtml-if w_source>
+											<small class="text-muted"><dtml-var w_source html_quote></small>
+										</dtml-if>
+										<dtml-if w_advice>
+											<br><em><dtml-var w_advice html_quote></em>
+										</dtml-if>
+									</td>
+								</tr>
+							</dtml-in>
+						</tbody>
+					</table>
+				</dtml-in>
+				<dtml-if r_credit>
+					<p class="text-muted"><a href="<dtml-var r_credit_url html_quote>" target="_blank" rel="noopener"><dtml-var r_credit html_quote></a></p>
+				</dtml-if>
+				<dtml-if answers>
+					<h4 class="mt-4">Answers of the server</h4>
+					<dtml-in answers mapping>
+						<details class="mb-2">
+							<summary><dtml-var a_url html_quote>: <dtml-var a_status html_quote>, from <dtml-var a_address html_quote></summary>
+							<pre class="p-2 border" style="white-space:pre-wrap;overflow-wrap:anywhere"><dtml-var a_headers html_quote></pre>
+						</details>
+					</dtml-in>
+				</dtml-if>
+				<dtml-if records>
+					<h4 class="mt-4">DNS records</h4>
+					<details class="mb-2">
+						<summary>All questions and answers</summary>
+						<table class="table table-sm">
+							<tbody>
+								<dtml-in records mapping>
+									<tr>
+										<th scope="row" style="overflow-wrap:anywhere"><dtml-var d_name html_quote></th>
+										<td><dtml-var d_type html_quote></td>
+										<td style="white-space:pre-wrap;overflow-wrap:anywhere"><dtml-var d_answer html_quote></td>
+									</tr>
+								</dtml-in>
+							</tbody>
+						</table>
+					</details>
+				</dtml-if>
+			</dtml-if>
+		</dtml-if>
+	</main>
+</dtml-with>
+
+<dtml-var manage_page_footer>

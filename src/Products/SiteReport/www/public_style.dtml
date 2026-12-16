@@ -1,0 +1,201 @@
+<dtml-comment>Style sheet for the report on a website. Colours and fonts come from the website; only the ratings have colours of their own, readable on light and dark pages.</dtml-comment>
+.sitereport,
+.sitereport-form {
+	--sitereport-line: color-mix(in srgb, currentColor 22%, transparent);
+	--sitereport-soft: color-mix(in srgb, currentColor 6%, transparent);
+	overflow-wrap: anywhere;
+}
+
+.sitereport-form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	align-items: center;
+	margin-block: 1rem;
+}
+
+.sitereport-form input:is([type="text"], [type="email"]) {
+	flex: 1 1 14rem;
+	min-width: 0;
+	max-width: 32rem;
+	padding: 0.5rem 0.7rem;
+	border: 1px solid var(--sitereport-line);
+	border-radius: 0.3rem;
+	background: var(--sitereport-soft);
+	color: inherit;
+	font: inherit;
+}
+
+.sitereport-again button,
+.sitereport-form button {
+	padding: 0.5rem 1.2rem;
+	border: 1px solid currentColor;
+	border-radius: 0.3rem;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.sitereport-again button:hover,
+.sitereport-form button:hover {
+	background: var(--sitereport-soft);
+}
+
+.sitereport-again button:disabled {
+	background: transparent;
+	opacity: 0.6;
+	cursor: default;
+}
+
+.sitereport-mail h2 {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+.sitereport-mail fieldset {
+	display: flex;
+	flex-basis: 100%;
+	flex-wrap: wrap;
+	gap: 0.4rem 1.2rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.sitereport-error,
+.sitereport-note {
+	flex-basis: 100%;
+	margin: 0;
+	padding: 0.6rem 0.8rem;
+	border-inline-start: 0.25rem solid currentColor;
+	background: var(--sitereport-soft);
+}
+
+.sitereport-error,
+.sitereport-first {
+	border-inline-start-color: #c2453c;
+}
+
+.sitereport-summary,
+.sitereport-contents ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 1.2rem;
+	margin: 0.8rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sitereport-first {
+	margin-block: 1.2rem;
+	padding: 0.8rem 1rem;
+	border-inline-start: 0.25rem solid #c2453c;
+	background: var(--sitereport-soft);
+}
+
+.sitereport-first h3 {
+	margin: 0 0 0.4rem;
+}
+
+.sitereport-first ul {
+	margin: 0;
+	padding-inline-start: 1.2rem;
+}
+
+.sitereport-section {
+	margin-block: 2rem;
+	scroll-margin-top: 6rem;
+}
+
+.sitereport-section table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.sitereport-section :is(th, td) {
+	padding: 0.55rem 0.8rem 0.55rem 0;
+	border-top: 1px solid var(--sitereport-line);
+	text-align: start;
+	vertical-align: top;
+}
+
+.sitereport-section th {
+	width: 15rem;
+	font-weight: 600;
+	overflow-wrap: break-word;
+}
+
+.sitereport-section td.sitereport-rating {
+	width: 6rem;
+}
+
+.sitereport-section td.sitereport-rating,
+.sitereport-summary .sitereport-rating {
+	font-size: 0.85em;
+	white-space: nowrap;
+}
+
+.sitereport-rating::before {
+	display: inline-block;
+	width: 0.7em;
+	height: 0.7em;
+	margin-inline-end: 0.45em;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	content: "";
+}
+
+.sitereport-good .sitereport-rating::before {
+	background: #2f9e5b;
+}
+
+.sitereport-improve .sitereport-rating::before {
+	border-radius: 0.1em;
+	background: #d99a1c;
+}
+
+.sitereport-problem .sitereport-rating::before {
+	border-radius: 0.1em;
+	background: #c2453c;
+	transform: rotate(45deg);
+}
+
+.sitereport-certainty,
+.sitereport-credit,
+.sitereport-source {
+	font-size: 0.85em;
+}
+
+.sitereport-certainty {
+	padding: 0 0.4em;
+	border: 1px solid var(--sitereport-line);
+	border-radius: 0.3em;
+}
+
+.sitereport-source {
+	display: block;
+}
+
+.sitereport-advice {
+	margin: 0.3rem 0 0;
+	font-style: italic;
+}
+
+@media (max-width: 40rem) {
+	.sitereport-section :is(table, tbody, tr, th, td) {
+		display: block;
+	}
+
+	.sitereport-section tr {
+		padding-block: 0.6rem;
+		border-top: 1px solid var(--sitereport-line);
+	}
+
+	.sitereport-section :is(th, td),
+	.sitereport-section td.sitereport-rating {
+		width: auto;
+		padding: 0.1rem 0;
+		border: 0;
+	}
+}

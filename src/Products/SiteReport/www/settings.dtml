@@ -1,0 +1,196 @@
+<dtml-var manage_page_header>
+<dtml-var manage_tabs>
+
+<dtml-comment>All values of the page are in one mapping: names of the site's own objects can't replace them.</dtml-comment>
+<dtml-with sitereport_page mapping>
+	<main class="container-fluid">
+		<dtml-if page_message>
+			<div class="alert alert-success" role="status"><dtml-var page_message html_quote></div>
+		</dtml-if>
+		<dtml-if page_error>
+			<div class="alert alert-danger" role="alert"><dtml-var page_error html_quote></div>
+		</dtml-if>
+		<form action="<dtml-var here_url html_quote>/manage_editSettings" method="post" novalidate>
+			<input type="hidden" name="_authenticator" value="<dtml-var form_token html_quote>">
+			<div class="form-group row">
+				<label for="title" class="form-label col-sm-3 col-md-2">Title</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="title" class="form-control" type="text" name="title" value="<dtml-var title_value html_quote>">
+					<small class="form-text text-muted">Shown in the ZMI.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="agent_kind" class="form-label col-sm-3 col-md-2">User-agent sent to sites</label>
+				<div class="col-sm-9 col-md-10">
+					<select id="agent_kind" class="form-control" name="agent_kind">
+						<dtml-in agents mapping>
+							<option value="<dtml-var c_key html_quote>" <dtml-if c_chosen>selected</dtml-if>><dtml-var c_label html_quote><dtml-if c_text>: <dtml-var c_text html_quote></dtml-if></option>
+						</dtml-in>
+					</select>
+					<small class="form-text text-muted">
+						The checked sites see it in their log files. The neutral one says that it is an automatic check.
+						With that of a browser, some sites answer that refuse automatic visitors, but their owners can't see who it was.
+					</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="agent_own" class="form-label col-sm-3 col-md-2">Your own user-agent</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="agent_own" class="form-control" type="text" name="agent_own" value="<dtml-var agent_own html_quote>">
+					<small class="form-text text-muted">Typing here chooses "Your own user-agent" above.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="contact" class="form-label col-sm-3 col-md-2">Contact</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="contact" class="form-control" type="text" name="contact" value="<dtml-var contact html_quote>">
+					<small class="form-text text-muted">A web or mail address, added to the neutral user-agent, so that the owners of the checked sites can reach you. Empty: none.</small>
+				</div>
+			</div>
+			<h4>Checks</h4>
+			<div class="form-group row">
+				<label for="workers" class="form-label col-sm-3 col-md-2">At the same time</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="workers" class="form-control" type="number" name="workers" value="<dtml-var workers html_quote>">
+					<small class="form-text text-muted">Checks running at once. They use no Zope threads.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="seconds" class="form-label col-sm-3 col-md-2">Seconds per report</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="seconds" class="form-control" type="number" name="seconds" value="<dtml-var seconds html_quote>">
+					<small class="form-text text-muted">After this time the report ends with what was found.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="queue" class="form-label col-sm-3 col-md-2">Waiting</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="queue" class="form-control" type="number" name="queue" value="<dtml-var queue html_quote>">
+					<small class="form-text text-muted">Checks that may wait for their turn. More are turned away.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="keep" class="form-label col-sm-3 col-md-2">Minutes in memory</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="keep" class="form-control" type="number" name="keep" value="<dtml-var keep html_quote>">
+					<small class="form-text text-muted">Then a report moves into this object. In this time the same site is not checked again, except with Check again.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="most" class="form-label col-sm-3 col-md-2">Reports in memory</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="most" class="form-control" type="number" name="most" value="<dtml-var most html_quote>">
+					<small class="form-text text-muted">If there are more, the oldest move into this object earlier.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="stored" class="form-label col-sm-3 col-md-2">Reports in this object</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="stored" class="form-control" type="number" name="stored" value="<dtml-var stored html_quote>">
+					<small class="form-text text-muted">The oldest are deleted first. Reports moved by hand are not counted and never deleted automatically.</small>
+				</div>
+			</div>
+			<h4>Visitors of the website</h4>
+			<div class="form-group row">
+				<label for="per_visitor" class="form-label col-sm-3 col-md-2">Per visitor</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="per_visitor" class="form-control" type="number" name="per_visitor" value="<dtml-var per_visitor html_quote>">
+					<small class="form-text text-muted">Checks one visitor may start in an hour.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="per_hour" class="form-label col-sm-3 col-md-2">All visitors</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="per_hour" class="form-control" type="number" name="per_hour" value="<dtml-var per_hour html_quote>">
+					<small class="form-text text-muted">Checks all visitors together may start in an hour.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="again_after" class="form-label col-sm-3 col-md-2">Check again after</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="again_after" class="form-control" type="number" name="again_after" value="<dtml-var again_after html_quote>">
+					<small class="form-text text-muted">Minutes. Finished reports then have a button to check the same site again, possible this long after its last check, whoever asked for it. 0: no button.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="locations" class="form-label col-sm-3 col-md-2">Folder with the location files</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="locations" class="form-control" type="text" name="locations" value="<dtml-var locations html_quote>">
+					<dtml-if location_state>
+						<small class="form-text"><dtml-var location_state html_quote></small>
+					</dtml-if>
+					<small class="form-text text-muted">Optional: a folder on this server with the free files DB-IP Lite Country, City or ASN (MMDB format). Reports then show where a site is, with a link to DB-IP, as their licence asks. Put new files there at any time, no restart is needed. <a href="https://db-ip.com/db/lite.php" target="_blank" rel="noopener">Download</a></small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="form_method" class="form-label col-sm-3 col-md-2">Addition to the form</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="form_method" class="form-control" type="text" name="form_method" value="<dtml-var form_method html_quote>">
+					<small class="form-text text-muted">Optional: id of a DTML Method or script of your website. Its HTML is added to the form, for example a captcha.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="check_method" class="form-label col-sm-3 col-md-2">Question before a check</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="check_method" class="form-control" type="text" name="check_method" value="<dtml-var check_method html_quote>">
+					<small class="form-text text-muted">Optional: id of a DTML Method or script of your website. It is asked before an email too. A visitor's check starts only when it returns ok; any other text is shown to the visitor.</small>
+				</div>
+			</div>
+			<h4>Reports by email</h4>
+			<div class="form-group row">
+				<label for="mail_host" class="form-label col-sm-3 col-md-2">MailHost</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="mail_host" class="form-control" type="text" name="mail_host" value="<dtml-var mail_host html_quote>">
+					<small class="form-text text-muted">Optional: id of a MailHost in the folder of this object or above it. Visitors can then send a finished report to an email address, as a link or as plain text. Empty: no emails.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="mail_from" class="form-label col-sm-3 col-md-2">Sender</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="mail_from" class="form-control" type="text" name="mail_from" value="<dtml-var mail_from html_quote>">
+					<small class="form-text text-muted">The email address the reports come from. The server of the MailHost must accept it.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="mails_per_visitor" class="form-label col-sm-3 col-md-2">Emails per visitor</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="mails_per_visitor" class="form-control" type="number" name="mails_per_visitor" value="<dtml-var mails_per_visitor html_quote>">
+					<small class="form-text text-muted">Emails one visitor may send in an hour. One address gets at most 3 in an hour, whoever sends them.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="mails_per_hour" class="form-label col-sm-3 col-md-2">Emails of all visitors</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="mails_per_hour" class="form-control" type="number" name="mails_per_hour" value="<dtml-var mails_per_hour html_quote>">
+					<small class="form-text text-muted">Emails all visitors together may send in an hour.</small>
+				</div>
+			</div>
+			<h4>Sites</h4>
+			<div class="form-group row">
+				<label for="refused" class="form-label col-sm-3 col-md-2">Refused sites</label>
+				<div class="col-sm-9 col-md-10">
+					<textarea id="refused" class="form-control" name="refused" rows="4"><dtml-var refused_text html_quote></textarea>
+					<small class="form-text text-muted">One per line: a domain, for example example.org, with all names below it, an IP address, or a network, for example 192.0.2.0/24. Private networks are always refused.</small>
+				</div>
+			</div>
+			<div class="zmi-controls">
+				<input class="btn btn-primary" type="submit" value="Save">
+			</div>
+		</form>
+		<dtml-comment>Typing here chooses "Your own user-agent" in the list above it; choosing another one there empties the field.</dtml-comment>
+		<script>
+			document.getElementById("agent_own").addEventListener("input", (event) => {
+				if (event.target.value.trim()) {
+					document.getElementById("agent_kind").value = "own";
+				}
+			});
+			document.getElementById("agent_kind").addEventListener("change", (event) => {
+				if (event.target.value !== "own") {
+					document.getElementById("agent_own").value = "";
+				}
+			});
+		</script>
+	</main>
+</dtml-with>
+
+<dtml-var manage_page_footer>
