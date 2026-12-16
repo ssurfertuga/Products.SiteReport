@@ -13,7 +13,7 @@
 		Products.SiteReport
 
 	[versions]
-	Products.SiteReport = 1.0.1
+	Products.SiteReport = 1.0.2
 
 Pin the other packages too. Run buildout and restart Zope. For reports by email, use `Products.SiteReport[mail]`: it brings `Products.MailHost`.
 
@@ -48,6 +48,12 @@ address of the proxy, and let the proxy send `X-Forwarded-For`. Otherwise all vi
 
 New reports are in the memory of the process that made them. If several processes serve the same website, a visitor may reach one that doesn't know the report.
 Send each visitor to the same process (for example by address), or let one process serve the page with the report.
+
+## Copy it to another server
+
+With [Products.ZInSync](https://github.com/ssurfertuga/Products.ZInSync) (1.0.0 or newer) on both servers a Site Report is compared and copied like any other object: all settings,
+without the saved reports and the keys of its forms. Both servers need this product. The other server also needs what the settings name: the folder with the location files, the MailHost,
+and your own methods.
 
 ## Remove it
 

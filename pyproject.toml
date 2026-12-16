@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Products.SiteReport"
-version = "1.0.1"
+version = "1.0.2"
 description = "Zope product: reports on any website, in the ZMI and inside your own site: network, location, servers, encryption, mail, security and sharing, with a rating and advice on each line. Visitors can check a site again and send the report by email; limits, captcha support and protection of private networks are built in."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -29,6 +29,9 @@ classifiers = [
 
 [project.optional-dependencies]
 mail = ["Products.MailHost"]
+
+[project.entry-points."zinsync.types"]
+site-report = "Products.SiteReport.zinsync:SiteReportHandler"
 
 [project.urls]
 Homepage = "https://github.com/ssurfertuga/Products.SiteReport"

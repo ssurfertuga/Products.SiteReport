@@ -62,5 +62,8 @@ Later: post-quantum key exchange, HTTP/3, comparison with an earlier report, PDF
 - Everything from outside is escaped; nothing of it is loaded by the visitor's browser (no foreign icons or images).
 - Reports are `noindex`, so search engines don't start or store them.
 
+## Copying between servers
+A handler for Products.ZInSync (`zinsync.py`, entry point `zinsync.types`): settings are copied, the saved reports, the identity and the key of the forms are not. The module is imported only by ZInSync.
+
 ## Packages
 dnspython, cryptography, maxminddb; Products.MailHost only for emails. Lists of trackers and software: own, short ones; existing lists have licences that don't fit.

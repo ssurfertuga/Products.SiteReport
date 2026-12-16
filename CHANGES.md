@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.2 (2026-12)
+
+- Works with Products.ZInSync, which compares and copies objects between Zope servers: the settings of a Site Report are copied, the saved reports and the keys of its forms stay on
+  each server. ZInSync is not needed for anything else.
+
 ## 1.0.1 (2026-12-16)
 
 - Fixed: DNSSEC was reported as "the signatures are wrong" when the name servers of the computer didn't answer one of the questions. Now that needs proof.
