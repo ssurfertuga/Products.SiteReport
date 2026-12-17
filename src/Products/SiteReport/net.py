@@ -44,6 +44,14 @@ def clean(text, limit=300):
 	return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+DOT = re.compile(r"(?<=[^\W_])[.\u3002\uff0e\uff61](?=[^\W\d_][\w-])(?!(?:txt|xml)\b)")
+
+
+def defuse(text):
+	"""Text of a checked site so that mail programs and PDF viewers don't make its addresses clickable: example[.]com."""
+	return DOT.sub("[.]", text.replace("://", "[:]//"))
+
+
 class Dropped(SiteError):
 	"""The server closed the connection before it answered. Busy servers do that now and then: worth asking once more."""
 
@@ -88,13 +96,19 @@ class Budget:
 
 
 def parse_host(text):
-	"""The host name (ASCII form) of what someone typed: a name or any address of the site. Path and query are ignored."""
+	"""The host name (ASCII form) of what someone typed: a name or any address of the site."""
+	return parse_entry(text)[0]
+
+
+def parse_entry(text):
+	"""(host, link) of what someone typed. link: the whole address when it names more than the start page, else ''. It begins with // when no scheme was typed."""
 	text = text.strip() if isinstance(text, str) else ""
 	if as_address(text):
-		return check_target(text)
+		return check_target(text), ""
 	if not text or len(text) > 2000:
 		raise SiteError("enter the address of a website, for example example.org")
-	if not re.match(r"[a-z][a-z0-9+.-]*://", text, re.I):
+	typed = bool(re.match(r"[a-z][a-z0-9+.-]*://", text, re.I))
+	if not typed:
 		text = "https://" + text
 	try:
 		parts = urlsplit(text)
@@ -107,7 +121,8 @@ def parse_host(text):
 		raise Refused("addresses with a user name or password are not checked")
 	if port is not None and port != PORTS[parts.scheme]:
 		raise Refused("only the usual ports, 80 and 443, are checked")
-	return check_target(host)
+	more = parts.path not in ("", "/") or bool(parts.query)
+	return check_target(host), (text if typed else text.removeprefix("https:")).split("#", 1)[0] if more else ""
 
 
 def as_address(text):
@@ -288,6 +303,34 @@ class Answer:
 		return self.url.startswith("https://")
 
 
+REFUSES = "the site refuses automatic checks"
+
+
+def refuses(answer):
+	"""Whether the server turns away this kind of visitor: too many requests, or the challenge of Cloudflare, which only a browser can pass."""
+	return answer.status == 429 or answer.header("cf-mitigated").lower() == "challenge"
+
+
+def unreadable(answer):
+	"""Why an answer says nothing about the page or file that was asked for; '' when it does."""
+	if refuses(answer) or answer.status == 403:
+		return REFUSES
+	if answer.status == 401:
+		return "the site asks for a password"
+	return f"the server answers with an error ({answer.status})" if answer.status >= 400 else ""
+
+
+def fetch_file(url, budget, agent):
+	"""The answer for a file that may be missing: None when the server says so (404, 410). SiteError when its answer tells nothing."""
+	answers, problem = follow(url, budget, agent)
+	if answers[-1].status in (404, 410):
+		return None
+	why = unreadable(answers[-1])
+	if problem or why:
+		raise SiteError(why or "a redirect could not be followed")
+	return answers[-1]
+
+
 def fetch_context():
 	"""For reading pages: certificates are judged in tls.py, a wrong one must not prevent the rest of the report."""
 	context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -297,29 +340,31 @@ def fetch_context():
 	return context
 
 
-def _read_body(response, encoding):
-	data = response.read(MAX_BODY)
+def _read_body(response, encoding, most=MAX_BODY):
+	data = response.read(most)
 	size = len(data)
 	if encoding in ("gzip", "x-gzip", "deflate"):
 		unpack = zlib.decompressobj(47 if encoding != "deflate" else 15)
 		try:
-			data = unpack.decompress(data, MAX_BODY)
+			data = unpack.decompress(data, most)
 		except zlib.error:
 			data = b""
 	return data, size
 
 
-def get(url, budget, agent=USER_AGENT, body=True, context=None):
+def get(url, budget, agent=USER_AGENT, body=True, context=None, most=MAX_BODY, headers=()):
 	"""One request, sent again once if the server drops it. The Answer, without following redirects. context: for a checked certificate."""
 	try:
-		return _get(url, budget, agent, body, context)
+		return _get(url, budget, agent, body, context, most, headers)
 	except Dropped:
-		return _get(url, budget, agent, body, context)
+		return _get(url, budget, agent, body, context, most, headers)
 
 
-def _get(url, budget, agent, body, context):
+def _get(url, budget, agent, body, context, most, headers):
 	parts = urlsplit(url)
 	host = check_target(parts.hostname or "")
+	if parts.hostname != host:          # written with other letters or a dot at the end: from here on there is only one way to write it
+		url = f"{origin(parts.scheme, host)}{parts.path or '/'}" + (f"?{parts.query}" if parts.query else "")
 	if parts.scheme not in PORTS:
 		raise Refused("the address is neither http nor https")
 	if parts.port not in (None, PORTS[parts.scheme]):
@@ -337,7 +382,7 @@ def _get(url, budget, agent, body, context):
 		conn.sock = _Socket(sock, budget)
 		path = quote(parts.path or "/", safe="/%:=&~+!$,;'@()*") + (f"?{quote(parts.query, safe='/%:=&?~+!$,;@()*')}" if parts.query else "")
 		conn.putrequest("GET", path, skip_accept_encoding=True)
-		for name, value in (("User-Agent", agent), ("Accept", "text/html,*/*;q=0.5"), ("Accept-Encoding", "gzip"), ("Connection", "close")):
+		for name, value in (("User-Agent", agent), ("Accept", "text/html,*/*;q=0.5"), ("Accept-Encoding", "gzip"), ("Connection", "close"), *headers):
 			conn.putheader(name, value)
 		conn.endheaders()
 		response = conn.getresponse()
@@ -346,9 +391,9 @@ def _get(url, budget, agent, body, context):
 		content, size = b"", 0
 		if body:
 			try:
-				content, size = _read_body(response, encoding)
+				content, size = _read_body(response, encoding, most)
 			except http.client.IncompleteRead as exc:
-				content = exc.partial[:MAX_BODY] if not encoding else b""
+				content = exc.partial[:most] if not encoding else b""
 		return Answer(url, address, response, content, milliseconds, encoding, size)
 	except SiteError:
 		raise
@@ -357,6 +402,15 @@ def _get(url, budget, agent, body, context):
 		raise kind(f"the server's answer could not be read: {reason(exc)}") from None
 	finally:
 		sock.close()
+
+
+def location(answer):
+	"""The address a redirect names. Servers may send it in UTF-8, which http.client reads as Latin-1; browsers understand it."""
+	target = answer.header("Location")
+	try:
+		return target.encode("latin-1").decode("utf-8")
+	except UnicodeError:
+		return target
 
 
 def follow(url, budget, agent=USER_AGENT, context=None):
@@ -370,7 +424,7 @@ def follow(url, budget, agent=USER_AGENT, context=None):
 				raise
 			return answers, f"the redirect to {clean(url, 200)} could not be followed: {exc}"
 		answers.append(answer)
-		target = answer.header("Location")
+		target = location(answer)
 		if answer.status not in (301, 302, 303, 307, 308) or not target:
 			return answers, ""
 		if len(answers) > MAX_REDIRECTS:

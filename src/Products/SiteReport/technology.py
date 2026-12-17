@@ -104,10 +104,10 @@ def libraries(page):
 	return found
 
 
-def technology_section(answer, page, readable, domain, chain):
+def technology_section(answer, page, unread, domain, chain, third):
 	name, title = "technology", "Privacy and technology"
-	if not readable:
-		return section(name, title, [unknown("Content of the page", "the start page could not be read")])
+	if unread:
+		return section(name, title, [unknown("Content of the page", unread), third])
 	loaded = foreign(answer, page, domain)
 	hosts = list(dict.fromkeys(host for _load, host, _address in loaded))
 	known = services(loaded, page.scripts)
@@ -136,6 +136,5 @@ def technology_section(answer, page, readable, domain, chain):
 		rows.append(row("Page size", f"{whole}, not compressed", IMPROVE if body > 2048 else INFO, "Switch on compression in the web server: pages load faster." if body > 2048 else "", "", "only the HTML"))
 	count = {kind: sum(load.kind == kind for load in page.loads) for kind in ("script", "style")}
 	rows.append(row("Files named in the page", f"scripts: {count['script']}, style sheets: {count['style']}, images: {page.images}", INFO))
-	if re.search(r'\bh3(-\d+)?=', answer.header("Alt-Svc")):
-		rows.append(row("HTTP/3", "offered", GOOD))
+	rows.append(third)
 	return section(name, title, rows)

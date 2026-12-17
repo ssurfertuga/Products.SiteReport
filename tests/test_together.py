@@ -67,9 +67,9 @@ class SlowSite(unittest.TestCase):
 		self.addCleanup(secure.close)
 		result = report.new("site.example")
 		with sites.internet(plain, secure, authority) as dialled:
-			report.run("site.example", 20, "Tester", result.update)
+			report.run("site.example", {"seconds": 20, "agent": "Tester"}, result.update)
 		self.assertEqual(result["state"], report.DONE)
-		self.assertEqual([s["id"] for s in result["sections"]], ["overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology"])
+		self.assertEqual([s["id"] for s in result["sections"]], ["warnings", "overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology"])
 		self.assertEqual(most, 2)                         # http and https waited together
 		self.assertLess(result["seconds"], 1.9)           # one after the other: 3 seconds
 		self.assertLessEqual(len(dialled), 12)

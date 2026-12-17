@@ -36,15 +36,38 @@ class StoredReport(Persistent):
 class ReportStore(Persistent):
 	"""The reports by key, and their summaries."""
 
+	_hosts = None                # host -> key of its newest finished report; None in stores made before 1.1.0
+
 	def __init__(self):
 		self._reports = OOBTree()
 		self._summaries = OOBTree()
+		self._hosts = OOBTree()
+
+	def _index(self, key):
+		"""Remember the newest finished report of each host."""
+		if self._hosts is None:
+			self._hosts = OOBTree()
+			for old in self._summaries:
+				self._index(old)
+		found = self._summaries[key]
+		if found["state"] == reports.DONE:
+			other = self._summaries.get(self._hosts.get(found["host"], ""))
+			if other is None or other["created"] <= found["created"]:
+				self._hosts[found["host"]] = key
+
+	def newest(self, host):
+		"""The newest finished report of a host, or None."""
+		if self._hosts is not None:
+			return self.get(self._hosts.get(host, ""))
+		found = [(s["created"], key) for key, s in self._summaries.items() if s["host"] == host and s["state"] == reports.DONE]
+		return self.get(max(found)[1]) if found else None
 
 	def add(self, items, most, kept=False):
 		"""Take over [(key, report)]. kept: moved by hand, never deleted automatically. Of the others, only the newest stay."""
 		for key, report in items:
 			self._reports[key] = StoredReport(report)
 			self._summaries[key] = summary(report, kept)
+			self._index(key)
 		others = sorted((s["created"], key) for key, s in self._summaries.items() if not s["kept"])
 		self.remove([key for _created, key in others[:max(0, len(others) - most)]])
 
@@ -63,11 +86,30 @@ class ReportStore(Persistent):
 	def remove(self, keys):
 		for key in keys:
 			self._reports.pop(key, None)
-			self._summaries.pop(key, None)
+			found = self._summaries.pop(key, None)
+			if found is not None and self._hosts is not None and self._hosts.get(found["host"]) == key:
+				del self._hosts[found["host"]]
 
 	def clear(self):
 		self._reports.clear()
 		self._summaries.clear()
+		self._hosts = OOBTree()
+
+
+def newest(database, oid, host):
+	"""The newest finished report of a host in the Site Report object with this oid, or None. From a thread without a request; changes nothing."""
+	manager = transaction.TransactionManager()
+	manager.begin()
+	connection = database.open(manager)
+	try:
+		saved = connection.get(oid).saved_reports()
+		return saved.newest(host) if saved is not None else None
+	except Exception:
+		logging.getLogger("SiteReport").exception("the earlier report could not be read")
+		return None
+	finally:
+		manager.abort()
+		connection.close()
 
 
 def save(database, oid, items, most):

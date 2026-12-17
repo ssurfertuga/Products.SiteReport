@@ -33,6 +33,19 @@ class Store(unittest.TestCase):
 		self.assertEqual(sorted(saved._reports), ["k3", "old"])
 
 
+class Older(unittest.TestCase):
+	def test_store_made_before_1_1_0(self):
+		saved = store.ReportStore()
+		for number in range(3):
+			saved.add([(f"k{number}", {**report.new("a.example"), "state": report.DONE, "created": 100.0 + number})], 100)
+		saved.add([("bad", {**report.new("a.example"), "state": report.FAILED, "created": 200.0})], 100)
+		saved._hosts = None                                                   # older ones have no such list
+		self.assertEqual(saved.newest("a.example")["created"], 102.0)
+		self.assertIsNone(saved.newest("b.example"))
+		saved.add([("b", {**report.new("b.example"), "state": report.DONE, "created": 50.0})], 100)
+		self.assertEqual((saved.newest("a.example")["created"], saved.newest("b.example")["created"]), (102.0, 50.0))
+
+
 class Moving(unittest.TestCase):
 	def setUp(self):
 		self.db = ZODB.DB(None)
@@ -40,7 +53,7 @@ class Moving(unittest.TestCase):
 		with self.db.transaction() as connection:
 			connection.root.sitereport = SiteReport("sitereport")
 
-		def run(host, seconds, agent, publish, folder, refused):
+		def run(host, settings, publish, link="", earlier=None):
 			publish({"state": report.DONE})
 
 		for patch in (mock.patch.object(report, "run", run), mock.patch.object(jobs, "TIDY_SECONDS", 0.05), mock.patch.object(jobs, "RETRY_SECONDS", 0.05)):

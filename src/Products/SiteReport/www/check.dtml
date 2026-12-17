@@ -12,7 +12,7 @@
 		</dtml-if>
 		<form action="<dtml-var here_url html_quote>/manage_startCheck" method="post" class="form-inline mb-3">
 			<input type="hidden" name="_authenticator" value="<dtml-var form_token html_quote>">
-			<label for="address" class="mr-2">Website or IP address</label>
+			<label for="address" class="mr-2">Website, link or IP address</label>
 			<input id="address" class="form-control mr-2" type="text" name="address" size="40" value="<dtml-var address html_quote>" placeholder="example.org">
 			<input class="btn btn-primary mr-3" type="submit" value="Check">
 			<label><input class="mr-1" type="checkbox" name="again" value="1"> Check again, even if there is a saved report</label>
@@ -22,12 +22,24 @@
 				<div class="alert alert-info">This report is no longer in memory. Check the site again.</div>
 			<dtml-else>
 				<h3><dtml-var r_name html_quote></h3>
+				<dtml-if part>
+					<div class="alert alert-info">
+						<p>Only the site <dtml-var r_name html_quote> was checked, not the page you entered. A short link can lead to another site.</p>
+						<dtml-if follow>
+							<form action="<dtml-var here_url html_quote>/manage_startCheck" method="post">
+								<input type="hidden" name="_authenticator" value="<dtml-var form_token html_quote>">
+								<button class="btn btn-primary" type="submit" name="follow" value="<dtml-var follow html_quote>">Where does this link lead?</button>
+								<small class="ml-2">This server opens the link. Its sender can see that, and opening can trigger something, such as ending a subscription.</small>
+							</form>
+						</dtml-if>
+					</div>
+				</dtml-if>
 				<dtml-if r_busy>
 					<div class="alert alert-info" role="status">The check is running. This page reloads by itself.</div>
 				<dtml-elif r_error>
 					<div class="alert alert-danger" role="alert"><dtml-var r_error html_quote></div>
 				<dtml-else>
-					<p class="text-muted">Checked on <dtml-var r_time html_quote> in <dtml-var r_seconds html_quote> seconds.</p>
+					<p class="text-muted">Checked on <dtml-var r_time html_quote> in <dtml-var r_seconds html_quote> seconds.<dtml-if pdf_url> <a href="<dtml-var pdf_url html_quote>">Download as PDF</a></dtml-if></p>
 				</dtml-if>
 				<dtml-if r_counts>
 					<p>

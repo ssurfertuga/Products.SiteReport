@@ -1,6 +1,6 @@
 <dtml-with sitereport_data mapping><form class="sitereport-form" id="sitereport-form" action="<dtml-var f_action html_quote>" method="post"<dtml-if f_start> data-start="<dtml-var f_start html_quote>"</dtml-if>>
-	<label for="sitereport-address">Website or IP address</label>
-	<input id="sitereport-address" type="text" name="<dtml-var f_name html_quote>" value="<dtml-var f_value html_quote>" placeholder="example.org" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="300">
+	<label for="sitereport-address">Website, link or IP address</label>
+	<input id="sitereport-address" type="text" name="<dtml-var f_name html_quote>" value="<dtml-var f_value html_quote>" placeholder="example.org" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="2000">
 	<button type="submit">Check</button>
 	<dtml-comment>The HTML of the website's own method, for example a captcha: the only value that is not quoted.</dtml-comment>
 	<dtml-if f_extra>

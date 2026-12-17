@@ -3,6 +3,7 @@
 Everything here belongs to one Zope process. After a restart the reports in memory are gone, and behind a load balancer each process has its own.
 """
 
+import functools
 import ipaddress
 import secrets
 import threading
@@ -16,6 +17,8 @@ IDLE_SECONDS = 20
 TIDY_SECONDS = 30            # how often reports are looked through for those that move
 RETRY_SECONDS = 300
 HOUR = 3600
+LINK_SECONDS = 900           # how long an entered link is kept for the button that follows it
+MOST_LINKS = 500
 PER_RECIPIENT = 3            # emails to one address in an hour
 BUSY = (report.WAITING, report.RUNNING)
 
@@ -47,24 +50,29 @@ class Runner:
 		self._total = deque()
 		self._mails = deque()                # (time, visitor, recipient) of the emails of the last hour
 		self._moved = {}                     # host -> (key, created) of its newest report that moved into the object
-		self._settings = self._save = None
+		self._links = OrderedDict()          # token -> (time, link), only in memory
+		self._pdfs = deque()                 # (time, visitor) of the PDF files of the last hour
+		self._settings = self._save = self._find = None
 		self._tidying = False
 
-	def start(self, host, settings, visitor=None, again=False, save=None):
+	def start(self, host, settings, visitor=None, again=False, save=None, find=None, link=""):
 		"""The key of a report for the host: a saved one, or a new check. visitor None: no visitor limits.
 
 		again: a new check although there is a report. A visitor still gets the report that is there when it is younger than again_after minutes.
 
-		save([(key, report)], most) moves reports into the object and says whether that worked.
+		save([(key, report)], most) moves reports into the object and says whether that worked. find(host) gives the newest one from there, to compare with.
+		link: follow this link and report on the last site; always a new check.
 		"""
 		now = time.time()
 		with self._lock:
-			self._save = save or self._save
+			self._save, self._find = save or self._save, find or self._find
 			self._forget(now, settings)
-			if not again:
+			if link:
+				found = None
+			elif not again:
 				found = self._newest(host, now - settings["keep"] * 60)
-			elif any(r["host"] == host and r["state"] in BUSY for r in self._reports.values()):
-				found = next(k for k, r in reversed(self._reports.items()) if r["host"] == host)
+			elif any(r["host"] == host and r["state"] in BUSY and not r.get("link") for r in self._reports.values()):
+				found = next(k for k, r in reversed(self._reports.items()) if r["host"] == host and r["state"] in BUSY and not r.get("link"))
 			else:
 				found = self._newest(host, now - settings["again_after"] * 60) if visitor is not None else None
 			if found:
@@ -76,8 +84,10 @@ class Runner:
 			key = secrets.token_urlsafe(12)
 			new = report.new(host)
 			new["created"] = now
+			if link:
+				new["link"] = [host]
 			self._reports[key] = new
-			self._queue.append((key, host, dict(settings)))
+			self._queue.append((key, host, dict(settings), link))
 			if not self._idle and self._workers < settings["workers"]:
 				self._workers += 1
 				threading.Thread(target=self._work, name="SiteReport", daemon=True).start()
@@ -89,7 +99,7 @@ class Runner:
 
 	def _newest(self, host, since):
 		"""The key of the newest report of this host that didn't fail, in memory or moved; None when all are older."""
-		found = [(r["created"], key) for key, r in self._reports.items() if r["host"] == host and r["state"] != report.FAILED]
+		found = [(r["created"], key) for key, r in self._reports.items() if r["host"] == host and r["state"] != report.FAILED and not r.get("link")]
 		if host in self._moved:
 			key, created = self._moved[host]
 			found.append((created, key))
@@ -122,6 +132,18 @@ class Runner:
 			if sum(r == recipient for _time, _visitor, r in self._mails) >= PER_RECIPIENT:
 				raise Busy("this address got several reports in the last hour: please try again later")
 			self._mails.append((now, visitor, recipient))
+
+	def count_pdf(self, visitor, settings):
+		"""Count one PDF file; Busy when a limit is reached."""
+		now, visitor = time.time(), visitor_key(visitor)
+		with self._lock:
+			while self._pdfs and self._pdfs[0][0] < now - HOUR:
+				self._pdfs.popleft()
+			if len(self._pdfs) >= settings["pdfs_per_hour"]:
+				raise Busy("the limit of PDF files for this hour is reached: please try again later")
+			if sum(v == visitor for _time, v in self._pdfs) >= settings["pdfs_per_visitor"]:
+				raise Busy("you have made many PDF files in the last hour: please try again later")
+			self._pdfs.append((now, visitor))
 
 	def _due(self, now, settings):
 		"""The finished reports that have been in memory long enough, or are too many."""
@@ -167,8 +189,32 @@ class Runner:
 				if not self._queue:
 					self._workers -= 1
 					return
-				key, host, settings = self._queue.popleft()
-			report.run(host, settings["seconds"], settings["agent"], lambda changes: self._publish(key, changes), settings.get("locations", ""), settings.get("refused", ()))
+				key, host, settings, link = self._queue.popleft()
+			report.run(host, settings, functools.partial(self._publish, key), link, self.earlier)
+
+	def earlier(self, host):
+		"""The newest finished report of a host, from memory or from the object; None without one."""
+		with self._lock:
+			found = [r for r in self._reports.values() if r["host"] == host and r["state"] == report.DONE]
+			find = self._find
+		if found:
+			return max(found, key=lambda r: r["created"])
+		return find(host) if find is not None else None
+
+	def keep_link(self, link):
+		"""A token for an entered link, so that its address needn't appear anywhere."""
+		now, token = time.time(), secrets.token_urlsafe(12)
+		with self._lock:
+			self._links[token] = (now, link)
+			while len(self._links) > MOST_LINKS or next(iter(self._links.values()))[0] < now - LINK_SECONDS:
+				self._links.popitem(last=False)
+		return token
+
+	def link(self, token):
+		"""The link of a token; '' when it is gone."""
+		with self._lock:
+			kept, link = self._links.get(token, (0, "")) if isinstance(token, str) else (0, "")
+			return link if kept >= time.time() - LINK_SECONDS else ""
 
 	def _publish(self, key, changes):
 		"""Replace the report by a changed copy: whoever reads the old one is never disturbed."""
@@ -192,7 +238,7 @@ class Runner:
 		with self._lock:
 			for key in keys:
 				found = self._reports.pop(key, None)
-				if found is not None and found["state"] != report.FAILED and found["created"] >= self._moved.get(found["host"], ("", 0))[1]:
+				if found is not None and found["state"] != report.FAILED and not found.get("link") and found["created"] >= self._moved.get(found["host"], ("", 0))[1]:
 					self._moved[found["host"]] = (key, found["created"])
 
 	def remove(self, keys):
@@ -205,6 +251,7 @@ class Runner:
 		with self._lock:
 			self._reports.clear()
 			self._queue.clear()
+			self._links.clear()
 			self._moved.clear()
 
 

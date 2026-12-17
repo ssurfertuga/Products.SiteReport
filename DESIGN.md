@@ -18,8 +18,9 @@ One object type, *Site Report*, added to the website's folder. The ZMI and the w
 |---|---|
 | `report_html(REQUEST)` | Form, progress and report, ready to use |
 | `form_html(REQUEST)` | Only the form |
+| the object itself | A complete page, if the setting *Page of its own* is on (`__browser_default__`, `sitereport_html`) |
 | `result_html(REQUEST)` | Only the progress or the report |
-| `start(address, REQUEST, again=False)` | Starts a check or finds the saved one; returns its key. Visitor limits apply |
+| `start(address, REQUEST, again=False, follow=False)` | Starts a check or finds the saved one; returns its key. Visitor limits apply |
 | `send(key, address, REQUEST, complete=False)` | Sends a finished report by email, as a link or complete |
 | `report(key)` | The report as plain values: state, address, time, sections with rows (name, value, rating, advice, certainty, source) |
 | `section(key, name)` | One section, for example only `encryption` |
@@ -40,7 +41,9 @@ One object type, *Site Report*, added to the website's folder. The ZMI and the w
 6. Security: headers, cookies of the start page, security.txt
 7. Search and sharing: share tags, canonical, robots.txt, sitemap, structured data, languages
 8. Privacy and technology: external hosts, known trackers, recognisable software, compression, HTTP/2, page size, response time
-Later: post-quantum key exchange, HTTP/3, comparison with an earlier report, PDF, other languages. Never: rank, first seen, risk rating.
+
+Since 1.1.0: warning signs with the notice "This is probably a phishing site" (a known name in a foreign domain registered less than 90 days ago, or an entry on a public list; never "safe"),
+following an entered link, post-quantum key exchange, HTTP/3, comparison with an earlier report, PDF. Later: other languages. Never: rank, a risk score, getting around a site's block.
 
 ## Servers: front and back
 - Shown as a chain: CDN or protection service (if any) → web server / reverse proxy → application server → application and language.
@@ -55,6 +58,7 @@ Later: post-quantum key exchange, HTTP/3, comparison with an earlier report, PDF
 
 ## Protection
 - Only http/https on ports 80 and 443. Private, local and reserved addresses refused; the checked address is the one connected to, again after each redirect.
+- An entered link is opened only by its own button; only names of sites are kept. Public lists are downloaded whole and looked up here, so no checked name is sent out.
 - A few requests per site, start page plus robots.txt, sitemap.xml, security.txt; size and time limits; neutral User-Agent (without product name and version) with an optional contact; in the settings also names of real browsers or an own text. No port scans, no guessing of paths, no login attempts.
 - Reports by email: MailHost of the site, POST only, the same question as before a check, no text by the visitor, limits per visitor, recipient and in total. The link names the site, so a page whose report is gone sends the form by a script and a new report appears.
 - Limits per visitor and in total; same site at most once an hour, or after a shorter time with the button *Check again* (a setting, 5 minutes by default, 0 switches it off); list of refused domains. Visitors' addresses only in memory.
@@ -66,4 +70,4 @@ Later: post-quantum key exchange, HTTP/3, comparison with an earlier report, PDF
 A handler for Products.ZInSync (`zinsync.py`, entry point `zinsync.types`): settings are copied, the saved reports, the identity and the key of the forms are not. The module is imported only by ZInSync.
 
 ## Packages
-dnspython, cryptography, maxminddb; Products.MailHost only for emails. Lists of trackers and software: own, short ones; existing lists have licences that don't fit.
+dnspython, cryptography, maxminddb; Products.MailHost only for emails, reportlab only for PDF files. The question for HTTP/3 and the one for the key exchange are written here: a whole QUIC or TLS library isn't needed for one packet. Lists of trackers and software: own, short ones; existing lists have licences that don't fit.

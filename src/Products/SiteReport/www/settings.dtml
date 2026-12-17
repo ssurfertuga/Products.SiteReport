@@ -16,7 +16,17 @@
 				<label for="title" class="form-label col-sm-3 col-md-2">Title</label>
 				<div class="col-sm-9 col-md-10">
 					<input id="title" class="form-control" type="text" name="title" value="<dtml-var title_value html_quote>">
-					<small class="form-text text-muted">Shown in the ZMI.</small>
+					<small class="form-text text-muted">Shown in the ZMI, and as the heading of the page below.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<span class="form-label col-sm-3 col-md-2">Page of its own</span>
+				<div class="col-sm-9 col-md-10">
+					<div class="form-check">
+						<input id="own_page" class="form-check-input" type="checkbox" name="own_page" value="1" <dtml-if own_page>checked</dtml-if>>
+						<label for="own_page" class="form-check-label">Show form and report at <a href="<dtml-var own_address html_quote>" target="_blank" rel="noopener"><dtml-var own_address html_quote></a></label>
+					</div>
+					<small class="form-text text-muted">A complete page, without one of your own. Everybody who may see it can start checks: on a public website, use a question before a check, such as a captcha.</small>
 				</div>
 			</div>
 			<div class="form-group row">
@@ -163,6 +173,89 @@
 				<div class="col-sm-9 col-md-10">
 					<input id="mails_per_hour" class="form-control" type="number" name="mails_per_hour" value="<dtml-var mails_per_hour html_quote>">
 					<small class="form-text text-muted">Emails all visitors together may send in an hour.</small>
+				</div>
+			</div>
+			<h4>Links</h4>
+			<div class="form-group row">
+				<span class="form-label col-sm-3 col-md-2">Follow links</span>
+				<div class="col-sm-9 col-md-10">
+					<div class="form-check">
+						<input id="follow_links" class="form-check-input" type="checkbox" name="follow_links" value="1" <dtml-if follow_links>checked</dtml-if>>
+						<label for="follow_links" class="form-check-label">Visitors can use the button <em>Where does this link lead?</em></label>
+					</div>
+					<small class="form-text text-muted">
+						This server then opens the link a visitor has entered. Without it, the report only says that just the site was checked. In the ZMI the button is always there.
+					</small>
+				</div>
+			</div>
+			<h4>PDF files</h4>
+			<dtml-unless pdf_possible>
+				<div class="alert alert-info">There are no PDF files, because the package reportlab is not installed (<code>Products.SiteReport[pdf]</code>).</div>
+			</dtml-unless>
+			<div class="form-group row">
+				<label for="pdfs_per_visitor" class="form-label col-sm-3 col-md-2">PDF files per visitor</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="pdfs_per_visitor" class="form-control" type="number" name="pdfs_per_visitor" value="<dtml-var pdfs_per_visitor html_quote>">
+					<small class="form-text text-muted">Finished reports have a link to download them. Files one visitor may make in an hour. 0: no link on the website; the one in the ZMI stays.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="pdfs_per_hour" class="form-label col-sm-3 col-md-2">PDF files of all visitors</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="pdfs_per_hour" class="form-control" type="number" name="pdfs_per_hour" value="<dtml-var pdfs_per_hour html_quote>">
+					<small class="form-text text-muted">Files all visitors together may make in an hour. Each one costs this server some computing time.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="pdf_font" class="form-label col-sm-3 col-md-2">Font for PDF</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="pdf_font" class="form-control" type="text" name="pdf_font" value="<dtml-var pdf_font html_quote>">
+					<small class="form-text text-muted">Optional: the whole path of a TrueType font (.ttf) on this server. The built-in one has the letters of western Europe only; DejaVuSans.ttf, for example, also has Cyrillic and Greek.</small>
+				</div>
+			</div>
+			<h4>Phishing</h4>
+			<div class="form-group row">
+				<label for="known" class="form-label col-sm-3 col-md-2">Known names</label>
+				<div class="col-sm-9 col-md-10">
+					<textarea id="known" class="form-control" name="known" rows="8"><dtml-var known_text html_quote></textarea>
+					<small class="form-text text-muted">One per line: a name, a colon and the real domains of its owner. A report says "probably a phishing site" when such a name, or a similar one, is in another domain that was registered less than 90 days ago. A star before the name: it is an ordinary word too, and counts only together with a word such as login or wallet. Empty: the list that comes with the product.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="exempt" class="form-label col-sm-3 col-md-2">Exempted sites</label>
+				<div class="col-sm-9 col-md-10">
+					<textarea id="exempt" class="form-control" name="exempt" rows="3"><dtml-var exempt_text html_quote></textarea>
+					<small class="form-text text-muted">One domain per line, with all names below it: honest sites that a report would otherwise call phishing sites. They get no warning signs.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<span class="form-label col-sm-3 col-md-2">Public lists</span>
+				<div class="col-sm-9 col-md-10">
+					<dtml-in list_choices mapping>
+						<div class="form-check">
+							<input id="list_<dtml-var l_id html_quote>" class="form-check-input" type="checkbox" name="lists:list" value="<dtml-var l_id html_quote>" <dtml-if l_chosen>checked</dtml-if>>
+							<label for="list_<dtml-var l_id html_quote>" class="form-check-label"><dtml-var l_label html_quote></label>
+							(<a href="<dtml-var l_about html_quote>" target="_blank" rel="noopener">about it</a>)
+						</div>
+					</dtml-in>
+					<dtml-if list_state>
+						<small class="form-text"><dtml-var list_state html_quote>.</small>
+					</dtml-if>
+					<small class="form-text text-muted">Lists of reported phishing sites. This server downloads the chosen ones, then at most once an hour, when a check needs them. The names of checked sites are not sent to anybody.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="own_lists" class="form-label col-sm-3 col-md-2">More lists</label>
+				<div class="col-sm-9 col-md-10">
+					<textarea id="own_lists" class="form-control" name="own_lists" rows="2"><dtml-var own_lists html_quote></textarea>
+					<small class="form-text text-muted">Optional: addresses of text files with one name per line, beginning with https://. Check their licence first.</small>
+				</div>
+			</div>
+			<div class="form-group row">
+				<label for="lists_folder" class="form-label col-sm-3 col-md-2">Folder for the lists</label>
+				<div class="col-sm-9 col-md-10">
+					<input id="lists_folder" class="form-control" type="text" name="lists_folder" value="<dtml-var lists_folder html_quote>">
+					<small class="form-text text-muted">Needed for public lists: a folder on this server where Zope may write. The copies of the lists are kept there, about 3 MB each.</small>
 				</div>
 			</div>
 			<h4>Sites</h4>

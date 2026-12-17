@@ -7,6 +7,7 @@ import pathlib
 import re
 import tempfile
 import time
+import unittest
 from unittest import mock
 from urllib.parse import urlencode
 
@@ -15,8 +16,11 @@ from Testing import ZopeTestCase
 
 from Products.SiteReport import agents
 from Products.SiteReport import jobs
+from Products.SiteReport import known
+from Products.SiteReport import lists
 from Products.SiteReport import locations
 from Products.SiteReport import net
+from Products.SiteReport import pdf
 from Products.SiteReport import report
 from Products.SiteReport import sitereport
 
@@ -49,10 +53,11 @@ class Base(ZopeTestCase.FunctionalTestCase):
 		self.url = "/" + self.s.absolute_url(1)
 		self.folder.addDTMLMethod("page", "", '<dtml-var expr="sitereport.report_html(REQUEST)">')
 		self.page = "/" + self.folder.absolute_url(1) + "/page"
-		self.hosts = []
+		self.hosts, self.links = [], []
 
-		def run(host, seconds, agent, publish, folder, refused):
+		def run(host, settings, publish, link="", earlier=None):
 			self.hosts.append(host)
+			self.links.append(link)
 			rows = [report.row(HOSTILE, HOSTILE, report.PROBLEM, HOSTILE, "stated", HOSTILE)]
 			publish({
 				"state": report.DONE, "sections": [report.section("overview", "Overview", rows)], "seconds": 1.5,
@@ -75,7 +80,7 @@ class Base(ZopeTestCase.FunctionalTestCase):
 		return re.search(r'name="_authenticator" value="(\w+)"', self.get(self.url + "/manage_check").getBody().decode()).group(1)
 
 	def settings(self, **changes):
-		return {"_authenticator": self.token(), **{n: getattr(self.s, n) for n in sitereport.LIMITS}, "title": "T", **changes}
+		return {"_authenticator": self.token(), **{n: getattr(self.s, n) for n in sitereport.LIMITS}, "title": "T", "follow_links": "1", **changes}
 
 	def finished(self, key):
 		end = time.monotonic() + 5
@@ -102,7 +107,7 @@ class ManagementPages(Base):
 	def test_check(self):
 		response = self.post(self.url + "/manage_startCheck", _authenticator=self.token(), address="https://site.example/page")
 		self.assertEqual(response.getStatus(), 303)
-		key = response.getHeader("location").split("key=")[1]
+		key = response.getHeader("location").split("key=")[1].split("&")[0]
 		self.finished(key)
 		body = self.get(self.url + "/manage_check", key=key).getBody().decode()
 		self.assertIn("X-Secret", body)
@@ -138,6 +143,48 @@ class ManagementPages(Base):
 			with self.assertRaises(net.Refused):
 				self.s._start(name)
 		self.s._start("notexample.org")
+
+	def test_settings_for_phishing_and_pdf(self):
+		folder = tempfile.mkdtemp(prefix="sitereport-")
+		default = self.s._settings()["known"]
+		body = self.get(self.url + "/manage_settings").getBody().decode()
+		self.assertIn("paypal: paypal.com", body)
+		with mock.patch.object(lists, "renew") as renew:
+			self.post(self.url + "/manage_editSettings", **self.settings(known=known.DEFAULT, exempt="Good.example\n"))
+			self.assertEqual((default, self.s.known, self.s.exempt, renew.called), ("", "", ("good.example",), False))
+			self.post(self.url + "/manage_editSettings", **self.settings(known="acme: acme.example", own_lists="https://lists.example/a.txt", lists_folder=folder, pdfs_per_visitor=0, **{"lists:list": ["certpl", "nonsense"]}))
+			self.assertEqual((self.s.known, self.s.lists, self.s.own_lists, self.s.lists_folder, self.s.pdfs_per_visitor), ("acme: acme.example", ("certpl",), ("https://lists.example/a.txt",), folder, 0))
+			self.assertEqual(len(renew.call_args[0][1]), 2)
+			self.assertIn("no copy yet", self.get(self.url + "/manage_settings").getBody().decode())
+			for bad in ({"known": "acme"}, {"exempt": "a b"}, {"own_lists": "http://lists.example/a", "lists_folder": folder}, {"own_lists": "https://lists.example/a"}, {"lists_folder": "relative"}, {"lists_folder": folder + "/none"}, {"own_lists": "https://127.0.0.1/a", "lists_folder": folder}, {"pdf_font": __file__}, {"pdf_font": "x.ttf"}, {"pdfs_per_visitor": "-1"}):
+				self.assertIn("alert-danger", self.post(self.url + "/manage_editSettings", **self.settings(**bad)).getBody().decode(), bad)
+
+	def test_link_in_the_zmi(self):
+		response = self.post(self.url + "/manage_startCheck", _authenticator=self.token(), address="https://site.example/secret-page")
+		location = response.getHeader("location")
+		self.assertNotIn("secret-page", location)
+		token = location.split("part=")[1]
+		key = location.split("key=")[1].split("&")[0]
+		self.finished(key)
+		body = self.get(self.url + "/manage_check", key=key, part=token).getBody().decode()
+		self.assertIn("Where does this link lead?", body)
+		self.assertNotIn("secret-page", body)
+		response = self.post(self.url + "/manage_startCheck", _authenticator=self.token(), follow=token)
+		self.assertEqual(response.getStatus(), 303)
+		self.finished(response.getHeader("location").split("key=")[1])
+		self.assertEqual(self.links, ["", "https://site.example/secret-page"])
+		self.assertIn("no longer in memory", self.post(self.url + "/manage_startCheck", _authenticator=self.token(), follow="x").getBody().decode())
+		self.assertNotIn("part=", self.post(self.url + "/manage_startCheck", _authenticator=self.token(), address="site.example").getHeader("location"))
+
+	@unittest.skipUnless(pdf.available(), "reportlab is not installed")
+	def test_pdf_in_the_zmi(self):
+		key, = self.start("site.example")
+		self.s.pdfs_per_visitor = 0
+		self.assertIn("manage_pdf?key=", self.get(self.url + "/manage_check", key=key).getBody().decode())
+		response = self.get(self.url + "/manage_pdf", key=key)
+		self.assertTrue(response.getBody().startswith(b"%PDF-"))
+		self.assertEqual(self.get(self.url + "/manage_pdf", None, key=key).getStatus(), 401)
+		self.assertEqual(self.get(self.url + "/manage_pdf", key="x").getStatus(), 404)
 
 	def start(self, *hosts):
 		keys = [self.s._start(host) for host in hosts]
@@ -319,6 +366,115 @@ class Website(Base):
 		key = self.s._start("site.example")
 		self.finished(key)
 		return key, sent
+
+	def test_page_of_its_own(self):
+		self.folder.addDTMLMethod("index_html", "", "page of the folder")
+		self.assertEqual(self.get(self.url, None).getBody(), b"page of the folder")          # as for any object without a page
+		self.assertEqual(self.get(self.url + "/sitereport_html", None).getStatus(), 404)
+		self.post(self.url + "/manage_editSettings", **self.settings(own_page="1", title="<My> reports"))
+		for address in (self.url, self.url + "/"):
+			body = self.get(address, None).getBody().decode()
+			self.assertIn("<h1>&lt;My&gt; reports</h1>", body)
+			self.assertIn('name="site_report_address"', body)
+			self.assertNotIn("<base", body)
+		response = self.post(self.url, None, site_report_address="site.example")
+		self.assertEqual(response.getStatus(), 303)
+		key = response.getHeader("location").split("site_report=")[1]
+		self.finished(key)
+		body = self.get(self.url, None, site_report=key).getBody().decode()
+		self.assertIn("Overview", body)
+		self.assertNotIn(HOSTILE, body)
+		self.mailing()
+		self.post(self.url, None, site_report_send=key, site_report_to="me@other.example")
+		self.assertIn(f"{self.url}?site_report={key}", MailHost.sent[0][0].get_content())
+		self.s.manage_permission("SiteReport: View reports", ["Manager"])
+		self.assertEqual(self.get(self.url, None).getStatus(), 401)
+		self.post(self.url + "/manage_editSettings", **self.settings())
+		self.assertFalse(self.s.own_page)
+
+	def test_adding_with_a_page(self):
+		add = "/" + self.folder.absolute_url(1) + "/manage_addProduct/SiteReport/"
+		self.assertIn('name="own_page" value="1" checked', sitereport.manage_addSiteReportForm.read())
+		self.post(add + "manage_addSiteReport", id="one", own_page="1")
+		self.post(add + "manage_addSiteReport", id="two")
+		self.assertEqual((self.folder.one.own_page, self.folder.two.own_page), (True, False))
+
+	def test_link(self):
+		response = self.post(self.page + "?lang=pt", None, site_report_address="https://site.example/secret-page")
+		location = response.getHeader("location")
+		self.assertRegex(location, r"^\?lang=pt&site_report=[\w-]+&site_report_part=[\w-]+$")
+		token = location.split("=")[-1]
+		key = location.split("site_report=")[1].split("&")[0]
+		self.finished(key)
+		body = self.get(self.page, None, site_report=key, site_report_part=token).getBody().decode()
+		self.assertIn("Only the site site.example was checked, not the page you entered.", body)
+		self.assertIn(f'name="site_report_follow" value="{token}"', body)
+		self.assertNotIn("secret-page", body)
+		self.assertNotIn("site_report_follow", self.get(self.page, None, site_report=key, site_report_part=HOSTILE).getBody().decode())
+		self.assertNotIn("Only the site", self.get(self.page, None, site_report=key).getBody().decode())
+		response = self.post(self.page, None, site_report_follow=token, site_report_address="")
+		self.assertEqual(response.getStatus(), 303)
+		self.finished(response.getHeader("location").split("site_report=")[1])
+		self.assertEqual(self.links, ["", "https://site.example/secret-page"])
+		self.assertIn("no longer in memory", self.post(self.page, None, site_report_follow="unknown").getBody().decode())
+		self.s.per_visitor = 1
+		self.assertIn("please try again later", self.post(self.page, None, site_report_follow=token).getBody().decode())
+
+	def test_links_switched_off(self):
+		token = self.s._runner().keep_link("https://site.example/a")
+		self.assertIn('name="follow_links" value="1" checked', self.get(self.url + "/manage_settings").getBody().decode())
+		self.post(self.url + "/manage_editSettings", **self.settings(follow_links=""))
+		self.assertFalse(self.s.follow_links)
+		response = self.post(self.page, None, site_report_address="https://site.example/secret-page")
+		key = response.getHeader("location").split("site_report=")[1].split("&")[0]
+		self.assertTrue(response.getHeader("location").endswith("&site_report_part=1"))
+		self.assertEqual(len(self.s._runner()._links), 1)                      # the new one was not kept
+		self.finished(key)
+		for part in ("1", token):
+			body = self.get(self.page, None, site_report=key, site_report_part=part).getBody().decode()
+			self.assertIn("was checked, not the page you entered", body)
+			self.assertNotIn("site_report_follow", body)
+		for value in (token, "unknown"):
+			self.assertIn("t follow links", self.post(self.page, None, site_report_follow=value).getBody().decode())
+		self.assertEqual(self.links, [""])
+		self.assertEqual(self.post(self.url + "/manage_startCheck", _authenticator=self.token(), follow=token).getStatus(), 303)          # the ZMI still can
+		self.post(self.url + "/manage_editSettings", **self.settings())
+		self.assertTrue(self.s.follow_links)
+
+	def test_reports_of_links_are_not_shown_to_others(self):
+		key = self.s._start("https://site.example/a", follow=True)
+		self.finished(key)
+		self.assertNotEqual(self.s._start("site.example"), key)
+
+	@unittest.skipUnless(pdf.available(), "reportlab is not installed")
+	def test_pdf(self):
+		key = self.s._start("site.example")
+		self.finished(key)
+		query = html.unescape(re.search(r'href="([^"]*site_report_pdf[^"]*)"', self.get(self.page, None, lang="pt", site_report=key).getBody().decode()).group(1))
+		self.assertEqual(query, f"?lang=pt&site_report={key}&site_report_pdf=1")
+		address, method = self.page + query, "/" + self.s.absolute_url(1) + "/sitereport_pdf"
+		response = self.get(address, None)
+		self.assertEqual((response.getStatus(), response.getHeader("content-type"), response.getHeader("x-robots-tag")), (200, "application/pdf", "noindex"))
+		self.assertRegex(response.getHeader("content-disposition"), r'^attachment; filename="site-report-site\.example-\d{4}-\d\d-\d\d\.pdf"$')
+		self.assertTrue(response.getBody().startswith(b"%PDF-"))
+		self.s.own_page = True
+		self.assertTrue(self.get("/" + self.s.absolute_url(1) + query, None).getBody().startswith(b"%PDF-"))
+		self.assertTrue(self.get(method, None, key=key).getBody().startswith(b"%PDF-"))
+		self.assertEqual(self.get(method, None, key="unknown").getStatus(), 404)
+		self.assertIn("no longer", self.get(self.page, None, site_report="unknown", site_report_pdf="1").getBody().decode())
+		self.s.pdfs_per_visitor = 1
+		response = self.get(address, None)
+		self.assertEqual((response.getStatus(), response.getHeader("content-type").split(";")[0]), (429, "text/html"))
+		self.assertIn("you have made many PDF files", response.getBody().decode())
+		self.assertIn("Overview", response.getBody().decode())
+		self.assertEqual(self.get(method, None, key=key).getStatus(), 429)
+		self.s.pdfs_per_visitor = 0
+		self.assertNotIn("site_report_pdf", self.get(self.page, None, site_report=key).getBody().decode())
+		self.assertFalse(self.get(address, None).getBody().startswith(b"%PDF-"))
+		self.assertEqual(self.get(method, None, key=key).getStatus(), 404)
+		self.s.pdfs_per_visitor = 10
+		with mock.patch.object(pdf, "reportlab", None):
+			self.assertNotIn("site_report_pdf", self.get(self.page, None, site_report=key).getBody().decode())
 
 	def test_email(self):
 		key, sent = self.mailing()

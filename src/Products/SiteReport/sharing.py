@@ -57,17 +57,21 @@ def read_sitemap(answer):
 
 
 def fetch_files(origin, budget, agent):
-	"""{"robots", "sitemap", "address", "problem"}. Of the sitemaps, the first one on the same host is read."""
-	answers, _problem = net.follow(f"{origin}/robots.txt", budget, agent)
-	robots = read_robots(answers[-1])
+	"""{"robots", "unread", "sitemap", "address", "problem"}: unread and problem say why a file could not be read. Of the sitemaps, the first one on the same host is read."""
+	robots, unread = None, ""
+	try:
+		answer = net.fetch_file(f"{origin}/robots.txt", budget, agent)
+		robots = read_robots(answer) if answer is not None else None
+	except net.SiteError as exc:
+		unread = str(exc)
 	named = [join(origin + "/", s) for s in (robots or {}).get("sitemaps", [])]
 	host = urlsplit(origin).hostname
 	address = next((s for s in named if _host(s) == host), "" if named else f"{origin}/sitemap.xml")
-	result = {"robots": robots, "sitemap": None, "named": named, "address": address, "problem": ""}
+	result = {"robots": robots, "unread": unread, "sitemap": None, "named": named, "address": address, "problem": ""}
 	if address:
 		try:
-			answers, _problem = net.follow(address, budget, agent)
-			result["sitemap"] = read_sitemap(answers[-1])
+			answer = net.fetch_file(address, budget, agent)
+			result["sitemap"] = read_sitemap(answer) if answer is not None else None
 		except net.SiteError as exc:
 			result["problem"] = str(exc)
 	return result
@@ -85,7 +89,9 @@ def _file_rows(step):
 	if found is None:
 		return [unknown("robots.txt", why), unknown("Sitemap", why)]
 	robots, sitemap = found["robots"], found["sitemap"]
-	if robots is None:
+	if found["unread"]:
+		rows = [unknown("robots.txt", found["unread"])]
+	elif robots is None:
 		rows = [row("robots.txt", "none", INFO, "", "", "search engines may then read everything")]
 	elif robots["closed"]:
 		rows = [row("robots.txt", "keeps all search engines out", IMPROVE, "If the site should be found, remove the line Disallow: /")]
@@ -160,10 +166,10 @@ def _language_row(page):
 	return row("Languages (hreflang)", listed((c for c in languages if c != "x-default"), 30), GOOD)
 
 
-def sharing_section(answer, page, readable, files):
+def sharing_section(answer, page, unread, files):
 	name, title = "sharing", "Search and sharing"
-	if not readable:
-		return section(name, title, [unknown("Tags of the page", "the start page could not be read"), *_file_rows(files)])
+	if unread:
+		return section(name, title, [unknown("Tags of the page", unread), *_file_rows(files)])
 	base, rows = answer.url, []
 	orders = ",".join([page.meta.get("robots", ""), page.meta.get("googlebot", ""), *(v for v in answer.all("X-Robots-Tag"))]).lower()
 	hidden = re.search(r"\b(noindex|none)\b", orders)

@@ -178,8 +178,8 @@ def read_contact(answer):
 
 
 def fetch_contact(origin, budget, agent):
-	answers, _problem = net.follow(f"{origin}/.well-known/security.txt", budget, agent)
-	return read_contact(answers[-1])
+	answer = net.fetch_file(f"{origin}/.well-known/security.txt", budget, agent)
+	return read_contact(answer) if answer is not None else None
 
 
 def _contact_row(step):
@@ -201,11 +201,11 @@ def _contact_row(step):
 	return row(name, f"{value}; valid until {ends:%Y-%m-%d}", GOOD, "", "", "signed; the signature was not checked" if found["signed"] else "")
 
 
-def security_section(answers, page, readable, contact):
+def security_section(answers, page, unread, contact):
 	last = answers[-1]
-	if readable:
+	if not unread:
 		own = [a for a in answers if a.host.removeprefix("www.") == last.host.removeprefix("www.")]
 		rows = _policy_rows(last, page) + _header_rows(last) + _content_rows(last, page) + _cookie_rows(own)
 	else:
-		rows = [unknown("Headers and cookies", "the start page could not be read")]
+		rows = [unknown("Headers and cookies", unread)]
 	return section("security", "Security", rows + [_contact_row(contact)])

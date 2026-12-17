@@ -23,8 +23,11 @@ def settled(step):
 		return None, str(exc)
 
 
+NOT_CHECKED = "could not be checked"
+
+
 def unknown(name, why):
-	return row(name, "could not be checked", INFO, "", "", why)
+	return row(name, NOT_CHECKED, INFO, "", "", why)
 
 
 def days(number):

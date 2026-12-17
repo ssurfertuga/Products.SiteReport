@@ -27,6 +27,7 @@
 }
 
 .sitereport-again button,
+.sitereport-part button,
 .sitereport-form button {
 	padding: 0.5rem 1.2rem;
 	border: 1px solid currentColor;
@@ -38,6 +39,7 @@
 }
 
 .sitereport-again button:hover,
+.sitereport-part button:hover,
 .sitereport-form button:hover {
 	background: var(--sitereport-soft);
 }
@@ -75,6 +77,28 @@
 .sitereport-error,
 .sitereport-first {
 	border-inline-start-color: #c2453c;
+}
+
+.sitereport-part {
+	margin-block: 1rem;
+}
+
+.sitereport-part p {
+	margin: 0 0 0.6rem;
+}
+
+.sitereport-part p:last-child {
+	margin: 0.6rem 0 0;
+}
+
+#sitereport-warnings {
+	padding: 0.8rem 1rem;
+	border: 1px solid var(--sitereport-line);
+	border-radius: 0.3rem;
+}
+
+#sitereport-warnings h3 {
+	margin-top: 0;
 }
 
 .sitereport-summary,

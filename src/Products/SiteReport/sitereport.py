@@ -4,8 +4,10 @@ import copy
 import functools
 import hashlib
 import hmac
+import html
 import logging
 import math
+import re
 import secrets
 import time
 from urllib.parse import parse_qsl
@@ -21,6 +23,7 @@ from Acquisition import aq_parent
 from App.special_dtml import DTMLFile
 from OFS.SimpleItem import SimpleItem
 from zExceptions import Forbidden
+from zExceptions import NotFound
 from ZODB.POSException import ConflictError
 from ZPublisher import zpublish
 
@@ -28,27 +31,33 @@ from Products.SiteReport import agents
 from Products.SiteReport import jobs
 from Products.SiteReport import mails
 from Products.SiteReport import net
+from Products.SiteReport import pdf
 from Products.SiteReport import permissions
 from Products.SiteReport import report as reports
 from Products.SiteReport import store
 from Products.SiteReport.zmi import ManagementPages
 
-KEY, ADDRESS, AGAIN = "site_report", "site_report_address", "site_report_again"        # names in the website's addresses and forms
+KEY, ADDRESS, AGAIN, FOLLOW = "site_report", "site_report_address", "site_report_again", "site_report_follow"        # names in the website's addresses and forms
 SEND, TO, CONTENT = "site_report_send", "site_report_to", "site_report_content"        # the form for an email
 MAIL, SENT, SITE = "site_report_mail", "site_report_sent", "site_report_site"          # addresses: show that form, say that it was sent, and the site of a report in an email
-OWN_NAMES = (KEY, MAIL, SENT, SITE)
+PART = "site_report_part"                                                              # address: only the site of an entered link was checked; its token, for following it
+FILE = "site_report_pdf"                                                               # address: the report as a PDF file, in place of the page
+OWN_NAMES = (KEY, MAIL, SENT, SITE, PART, FILE)
 RELOAD_SECONDS = 2
 LIMITS = {                                                  # setting: (least, most)
 	"workers": (1, 8), "seconds": (5, 120), "keep": (1, 1440), "most": (10, 1000), "queue": (1, 100), "stored": (0, 100000), "per_visitor": (1, 1000), "per_hour": (1, 10000), "again_after": (0, 1440), "mails_per_visitor": (1, 1000), "mails_per_hour": (1, 10000),
+	"pdfs_per_visitor": (0, 1000), "pdfs_per_hour": (1, 10000),
 }
 
 manage_addSiteReportForm = DTMLFile("www/add", globals())
 
 
 @zpublish(methods="POST")
-def manage_addSiteReport(self, id="sitereport", title="", REQUEST=None):
+def manage_addSiteReport(self, id="sitereport", title="", REQUEST=None, own_page=""):
 	"""Add a Site Report to this folder."""
-	self._setObject(id, SiteReport(id, title))
+	made = SiteReport(id, title)
+	made.own_page = bool(own_page)
+	self._setObject(id, made)
 	if REQUEST is not None:
 		REQUEST.RESPONSE.redirect(f"{self.absolute_url()}/manage_main")
 	return id
@@ -64,6 +73,7 @@ class SiteReport(ManagementPages, SimpleItem):
 	security.setPermissionDefault(permissions.VIEW, ("Anonymous", "Manager"))
 
 	title = ""
+	own_page = False             # whether the address of the object itself shows a page with form and report
 	workers = 2                  # checks at the same time
 	seconds = 25                 # most time for one report
 	keep = 60                    # minutes a report stays in memory; then it moves into this object
@@ -74,10 +84,19 @@ class SiteReport(ManagementPages, SimpleItem):
 	per_visitor = 10             # checks per hour of one visitor of the website
 	per_hour = 200               # checks per hour of all visitors together
 	again_after = 5              # minutes until a visitor may check the same site again; 0: not offered
+	follow_links = True          # whether visitors may have an entered link opened; in the ZMI it is always possible
 	mail_host = ""               # id of the MailHost for reports by email; empty: visitors can't send any
 	mail_from = ""               # their sender
 	mails_per_visitor = 5        # emails per hour of one visitor
 	mails_per_hour = 50          # emails per hour of all visitors together
+	pdfs_per_visitor = 10        # PDF files per hour of one visitor; 0: not offered on the website
+	pdfs_per_hour = 100          # PDF files per hour of all visitors together
+	pdf_font = ""                # a TrueType font for PDF files, for letters the built-in one doesn't have
+	known = ""                   # the administrator's list of known names; empty: that of known.DEFAULT, also when it changes with a new version
+	exempt = ()                  # domains that are never called phishing sites
+	lists = ()                   # ids of the public lists of phishing sites (lists.SOURCES); empty: nothing is downloaded
+	own_lists = ()               # addresses of more lists
+	lists_folder = ""            # folder on this computer for the copies of the lists
 	refused = ()                 # domains, addresses and networks that are never checked
 	locations = ""               # folder on this computer with the DB-IP Lite files
 	form_method = ""             # method of the website: HTML added to the form, for example a captcha
@@ -96,6 +115,7 @@ class SiteReport(ManagementPages, SimpleItem):
 
 	_public_form = DTMLFile("www/public_form", globals())
 	_public_mail = DTMLFile("www/public_mail", globals())
+	_public_page = DTMLFile("www/public_page", globals())
 	_public_result = DTMLFile("www/public_result", globals())
 	_public_style = DTMLFile("www/public_style", globals())
 
@@ -104,7 +124,7 @@ class SiteReport(ManagementPages, SimpleItem):
 		self.title = title
 		self._renew_identity()
 
-	security.declarePrivate("_renew_identity", "manage_afterClone", "_runner", "_settings", "_start", "_form_token", "_check_form", "saved_reports", "_find", "_call", "_addition", "_allow", "_mail_object", "_mailing")
+	security.declarePrivate("_renew_identity", "manage_afterClone", "_runner", "_settings", "_start", "_form_token", "_check_form", "saved_reports", "_find", "_call", "_addition", "_allow", "_mail_object", "_mailing", "_pdf_answer", "_file_for_page")
 
 	def _renew_identity(self):
 		self._identity = secrets.token_hex(16)
@@ -117,16 +137,18 @@ class SiteReport(ManagementPages, SimpleItem):
 		return jobs.runner(self._identity)
 
 	def _settings(self):
-		return {**{name: getattr(self, name) for name in LIMITS}, "agent": agents.name(self.agent_kind, self.agent_own, self.contact), "locations": self.locations, "refused": self.refused}
+		return {**{name: getattr(self, name) for name in LIMITS}, "agent": agents.name(self.agent_kind, self.agent_own, self.contact), "locations": self.locations, "refused": self.refused, "known": self.known, "exempt": self.exempt, "lists": self.lists, "own_lists": self.own_lists, "lists_folder": self.lists_folder}
 
-	def _start(self, address, visitor=None, again=False):
-		"""The key of the report; net.SiteError or jobs.Busy when there will be none."""
-		host = net.parse_host(address)
+	def _start(self, address, visitor=None, again=False, follow=False):
+		"""The key of the report; net.SiteError or jobs.Busy when there will be none. follow: report on the site the entered link leads to."""
+		host, link = net.parse_entry(address)
 		net.Refusals(self.refused).check(host)          # the threads check again, with the addresses
-		save = None
+		save = find = None
 		if self._p_jar is not None and self._p_oid is not None:
-			save = functools.partial(store.save, self._p_jar.db(), self._p_oid)          # nothing of this request: it is used in another thread
-		return self._runner().start(host, self._settings(), visitor, again, save)
+			save, find = (functools.partial(work, self._p_jar.db(), self._p_oid) for work in (store.save, store.newest))          # nothing of this request: they are used in other threads
+		if follow and not link:
+			link = f"//{net.origin('https', host).removeprefix('https://')}/"
+		return self._runner().start(host, self._settings(), visitor, again, save, find, link if follow else "")
 
 	def saved_reports(self, create=False):
 		"""The store of the reports in this object; None while there are none."""
@@ -200,13 +222,15 @@ class SiteReport(ManagementPages, SimpleItem):
 
 	security.declareProtected(permissions.VIEW, "start", "send", "report", "section", "form_html", "result_html", "report_html")
 
-	def start(self, address, REQUEST, again=False):
-		# The key of a new or saved report. again: a new check, when the settings offer that and the last one is old enough. Only for a form sent by POST: links and search engines can't start checks.
+	def start(self, address, REQUEST, again=False, follow=False):
+		# The key of a new or saved report. follow: open the entered link, follow its redirects and report on the last site. again: a new check, when the settings offer that and the last one is old enough. Only for a form sent by POST: links and search engines can't start checks.
 		if REQUEST.get("REQUEST_METHOD", "") != "POST":
 			raise Forbidden("a check is started by sending the form")
+		if follow and not self.follow_links:
+			raise net.SiteError("this website doesn't follow links")
 		net.parse_host(address)                 # a typing mistake must not use up a captcha
 		self._allow(REQUEST)
-		return self._start(address, visitor=REQUEST.getClientAddr() or "unknown", again=bool(again and self.again_after))
+		return self._start(address, visitor=REQUEST.getClientAddr() or "unknown", again=bool(again and self.again_after), follow=bool(follow))
 
 	def send(self, key, address, REQUEST, complete=False):
 		# Send a finished report to one mail address: a link, or everything as plain text. Only for a form sent by POST.
@@ -252,16 +276,40 @@ class SiteReport(ManagementPages, SimpleItem):
 				return self._form(REQUEST, str(exc)) + self._result(REQUEST, key)
 			REQUEST.RESPONSE.redirect(_query(REQUEST, key, {SENT: "1"}), status=303)
 			return ""
-		if REQUEST.get("REQUEST_METHOD", "") == "POST" and (ADDRESS in REQUEST.form or AGAIN in REQUEST.form):
+		if REQUEST.get("REQUEST_METHOD", "") == "POST" and (ADDRESS in REQUEST.form or AGAIN in REQUEST.form or FOLLOW in REQUEST.form):
 			old = self.report(REQUEST.form.get(AGAIN, ""))          # the button of a report: its site counts, not what is in the field
 			try:
-				key = self.start(old["host"] if old else REQUEST.form.get(ADDRESS, ""), REQUEST, again=old is not None)
+				if FOLLOW in REQUEST.form:          # the button of a report on the site of a link
+					link = self._runner().link(REQUEST.form[FOLLOW])
+					if not link and self.follow_links:
+						raise net.SiteError("this link is no longer in memory: please enter it again")
+					key, more = self.start(link, REQUEST, follow=True), {}
+				else:
+					address = old["host"] if old else REQUEST.form.get(ADDRESS, "")
+					key = self.start(address, REQUEST, again=old is not None)
+					link = net.parse_entry(address)[1]
+					more = {PART: self._runner().keep_link(link) if self.follow_links else "1"} if link else {}
 			except (net.SiteError, jobs.Busy) as exc:
 				error = str(exc)
 			else:
-				REQUEST.RESPONSE.redirect(_query(REQUEST, key), status=303)
+				REQUEST.RESPONSE.redirect(_query(REQUEST, key, more), status=303)
 				return ""
 		return self._form(REQUEST, error) + ("" if error else self.result_html(REQUEST))
+
+	def __browser_default__(self, REQUEST):
+		# Zope asks this when somebody opens the address of the object itself. Without a page of its own, Zope looks for index_html as usual.
+		return self, ("sitereport_html",) if self.own_page else ()
+
+	@security.protected(permissions.VIEW)
+	@zpublish
+	def sitereport_html(self, REQUEST):
+		"""A complete page with the form and the report."""
+		if not self.own_page:
+			raise NotFound("this object has no page of its own")
+		REQUEST.RESPONSE.setBase(None)
+		return self._public_page(self, REQUEST, sitereport_data={
+			"p_title": self.title or "Site report", "p_styles": f"{self.absolute_url_path()}/sitereport_css", "p_report": self.report_html(REQUEST),
+		})
 
 	def form_html(self, REQUEST):
 		return self._form(REQUEST, "")
@@ -296,8 +344,55 @@ class SiteReport(ManagementPages, SimpleItem):
 			REQUEST.RESPONSE.setHeader("Cache-Control", "public, max-age=3600")
 		return self._public_style(self, REQUEST).strip() + "\n"
 
+	@security.protected(permissions.VIEW)
+	@zpublish
+	def sitereport_pdf(self, REQUEST, key=""):
+		"""A finished report as a PDF file. It is made for each request and not kept."""
+		found = self.report(key)
+		if found is None or found["state"] != reports.DONE or not self.pdfs_per_visitor or not pdf.available():
+			raise NotFound("there is no PDF file of this report")
+		try:
+			self._runner().count_pdf(REQUEST.getClientAddr() or "unknown", self._settings())
+		except jobs.Busy as exc:
+			REQUEST.RESPONSE.setStatus(429)
+			REQUEST.RESPONSE.setHeader("Content-Type", "text/plain; charset=utf-8")
+			REQUEST.RESPONSE.setHeader("X-Robots-Tag", "noindex")
+			return str(exc)
+		return self._pdf_answer(found, REQUEST)
+
+	def _pdf_answer(self, found, REQUEST):
+		try:
+			data = pdf.make(found, self.pdf_font)
+		except Exception:
+			if not self.pdf_font:
+				raise
+			logging.getLogger("SiteReport").exception("the font %s can't be used for the PDF file", self.pdf_font)
+			data = pdf.make(found)
+		name = re.sub(r"[^a-z0-9.-]", "-", found["host"])
+		for header, value in (
+			("Content-Type", "application/pdf"), ("Content-Disposition", f'attachment; filename="site-report-{name}-{time.strftime("%Y-%m-%d", time.gmtime(found["created"]))}.pdf"'),
+			("X-Robots-Tag", "noindex"), ("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff"),
+		):
+			REQUEST.RESPONSE.setHeader(header, value)
+		return data
+
+	def _file_for_page(self, key, REQUEST):
+		"""Answer with the PDF file in place of the page that is being made, so that the address of this object needn't be open to visitors. An error for the page, or ''."""
+		found = self.report(key)
+		if found is None or found["state"] != reports.DONE or not self.pdfs_per_visitor or not pdf.available():
+			return ""
+		try:
+			self._runner().count_pdf(REQUEST.getClientAddr() or "unknown", self._settings())
+		except jobs.Busy as exc:
+			REQUEST.RESPONSE.setStatus(429)
+			return f'<p class="sitereport-error" role="alert">{html.escape(str(exc))}</p>'
+		REQUEST.RESPONSE.setBody(self._pdf_answer(found, REQUEST), lock=True)          # what the page returns later is then ignored
+		return ""
+
 	def result_html(self, REQUEST):
-		return self._result(REQUEST, REQUEST.form.get(KEY, ""))
+		key = REQUEST.form.get(KEY, "")
+		error = self._file_for_page(key, REQUEST) if FILE in REQUEST.form and REQUEST.get("REQUEST_METHOD", "") == "GET" else ""
+		return error + self._result(REQUEST, key)
 
 	def _result(self, REQUEST, key):
 		if not key:
@@ -307,10 +402,15 @@ class SiteReport(ManagementPages, SimpleItem):
 		if found is not None and found["state"] in (reports.WAITING, reports.RUNNING):
 			REQUEST.RESPONSE.setHeader("Refresh", str(RELOAD_SECONDS))
 			REQUEST.RESPONSE.setHeader("Cache-Control", "no-store")
-		data = {**present(found), "r_again": "", "r_wait": 0, "r_from": "", "r_from_stamp": "", "r_mail": "", "r_sent": found is not None and SENT in REQUEST.form, "r_new": found is None and bool(_site_of_link(REQUEST))}
+		data = {**present(found), "r_again": "", "r_wait": 0, "r_from": "", "r_from_stamp": "", "r_mail": "", "r_sent": found is not None and SENT in REQUEST.form, "r_new": found is None and bool(_site_of_link(REQUEST)), "r_pdf": "", "r_part": False, "r_follow": ""}
 		sending = self._mailing(REQUEST)          # then the form of the button Check again is not on the page
 		if not sending and self.mail_host and self.mail_from and found is not None and found["state"] == reports.DONE:
 			data["r_mail"] = _query(REQUEST, key, {MAIL: "1"})
+		if not sending and PART in REQUEST.form and found is not None:
+			token = REQUEST.form[PART]
+			data.update(r_part=True, r_follow=token if self.follow_links and self._runner().link(token) else "")
+		if found is not None and found["state"] == reports.DONE and self.pdfs_per_visitor and pdf.available():
+			data["r_pdf"] = _query(REQUEST, key, {FILE: "1"})
 		if not sending and self.again_after and found is not None and found["state"] == reports.DONE:
 			possible = found["created"] + self.again_after * 60
 			data.update(r_again=key, r_wait=max(0, math.ceil(possible - time.time())), r_from=time.strftime("%H:%M UTC", time.gmtime(math.ceil(possible / 60) * 60)), r_from_stamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(possible)))

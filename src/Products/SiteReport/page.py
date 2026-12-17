@@ -38,7 +38,10 @@ class _Parser(HTMLParser):
 		self.title, self.lang, self.meta, self.links, self.canonical = None, "", {}, [], ""
 		self.loads, self.scripts, self.data, self.policies, self.languages, self.forms, self.items = [], [], [], [], [], [], []
 		self.headings = self.images = self.undescribed = 0
+		self.secrets = []          # where the forms send that ask for a password or a card number
+		self.refresh = ""          # the address a meta tag sends visitors to
 		self._in_title = False
+		self._form = ""
 		self._script = None        # the list that takes the text of the current script
 		self._skip = 0             # inside svg: its title isn't the page's
 
@@ -59,8 +62,12 @@ class _Parser(HTMLParser):
 		elif tag == "img":
 			self.images += 1
 			self.undescribed += "alt" not in attrs
-		elif tag == "form" and len(self.forms) < 50:
-			self.forms.append(attrs.get("action", "")[:500])
+		elif tag == "form":
+			self._form = attrs.get("action", "")[:500]
+			if len(self.forms) < 50:
+				self.forms.append(self._form)
+		elif tag == "input" and len(self.secrets) < 50 and (attrs.get("type", "").lower() == "password" or attrs.get("autocomplete", "").lower().startswith("cc-")):
+			self.secrets.append(self._form)
 		kind = attrs.get("type", "").lower().split(";")[0].strip()
 		if tag == "script" and kind == "application/ld+json":
 			self._script = self.data
@@ -87,6 +94,9 @@ class _Parser(HTMLParser):
 			self.meta[name] = attrs.get("content", "")
 		if attrs.get("http-equiv", "").lower() == "content-security-policy" and len(self.policies) < 5:
 			self.policies.append(attrs.get("content", "")[:4000])
+		if attrs.get("http-equiv", "").lower() == "refresh":
+			found = re.search(r"url\s*=\s*[\"']?([^\"'\s]{1,2000})", attrs.get("content", "")[:3000], re.I)
+			self.refresh = self.refresh or (found.group(1) if found else "")
 
 	def _link(self, attrs):
 		kinds, address = attrs.get("rel", "").lower().split(), attrs.get("href", "")
@@ -104,6 +114,8 @@ class _Parser(HTMLParser):
 			self._in_title = False
 		elif tag == "script":
 			self._script = None
+		elif tag == "form":
+			self._form = ""
 		elif tag == "svg" and self._skip:
 			self._skip -= 1
 
@@ -124,6 +136,7 @@ class Page:
 		found = parser or _Parser()
 		self.meta, self.loads, self.scripts, self.data, self.policies = found.meta, found.loads, found.scripts, found.data, found.policies
 		self.languages, self.forms, self.items = found.languages, found.forms, found.items
+		self.secrets, self.refresh = found.secrets, found.refresh
 		self.headings, self.images, self.undescribed = found.headings, found.images, found.undescribed
 
 

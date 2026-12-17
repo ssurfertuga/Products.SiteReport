@@ -34,22 +34,28 @@ def _heading(text, line):
 	return ["", text, line * len(text)]
 
 
+def _name(line):
+	"""The name of a line. Only those about cookies contain a word of the checked site."""
+	return net.defuse(line["name"]) if line["name"].startswith("Cookie ") else line["name"]
+
+
 def report_text(found):
-	"""The report as plain text."""
+	"""The report as plain text. What comes from the checked site is written so that mail programs don't make its addresses clickable."""
+	safe = net.defuse
 	rows = [(s, r) for s in found["sections"] for r in s["rows"]]
 	counts = [(rating, sum(r["rating"] == rating for _s, r in rows)) for rating in (reports.PROBLEM, reports.IMPROVE, reports.GOOD)]
 	lines = [", ".join(f"{rating}: {number}" for rating, number in counts)]
 	problems = [r for _s, r in rows if r["rating"] == reports.PROBLEM]
 	if problems:
 		lines += _heading("First of all", "=")
-		lines += [_wrap(f"{r['name']}: {r['value']}", "* ", "  ") for r in problems]
+		lines += [_wrap(f"{_name(r)}: {safe(r['value'])}", "* ", "  ") for r in problems]
 	for section in found["sections"]:
 		lines += _heading(section["title"], "=")
 		for r in section["rows"]:
 			certainty = f" ({r['certainty']})" if r["certainty"] else ""
-			lines.append(_wrap(f"[{r['rating']}] {r['name']}: {r['value']}{certainty}", "", "    "))
+			lines.append(_wrap(f"[{r['rating']}] {_name(r)}: {safe(r['value'])}{certainty}", "", "    "))
 			if r["source"]:
-				lines.append(_wrap(f"Source: {r['source']}", "    ", "    "))
+				lines.append(_wrap(f"Source: {safe(r['source'])}", "    ", "    "))
 			if r["advice"]:
 				lines.append(_wrap(f"Advice: {r['advice']}", "    ", "    "))
 	if found.get("credit"):
@@ -61,7 +67,7 @@ def compose(found, kind, link, page_host, sender, recipient):
 	"""The message for one recipient."""
 	checked = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(found["created"]))
 	parts = [
-		_wrap(f"Site report of {found['name']}, checked on {checked}."),
+		_wrap(f"Site report of {net.defuse(found['name'])}, checked on {checked}."),
 		("The report on the website:" if kind == COMPLETE else "Read the report here:") + f"\n{link}",
 		_wrap("If the report is no longer there, the page makes a new one."),
 	]
@@ -71,7 +77,7 @@ def compose(found, kind, link, page_host, sender, recipient):
 	message = EmailMessage()
 	message["From"] = sender
 	message["To"] = recipient
-	message["Subject"] = f"Site report: {found['host']}"
+	message["Subject"] = f"Site report: {net.defuse(found['host'])}"
 	message["Date"] = formatdate()
 	message["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2])
 	message["Auto-Submitted"] = "auto-generated"

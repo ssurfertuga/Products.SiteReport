@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
 	def setUpClass(cls):
 		cls.authority = sites.Authority()
 
-	def check(self, https=None, http=to_https, context=None, seconds=20, dns=None, records=None, registries=None, folder="", **options):
+	def check(self, https=None, http=to_https, context=None, seconds=20, dns=None, records=None, registries=None, folder="", settings=None, link="", earlier=None, quic=None, **options):
 		secure = plain = None
 		if https is not None:
 			secure = sites.Server(https if callable(https) else lambda request: https, context or self.authority.server_context(**options))
@@ -33,8 +33,8 @@ class Base(unittest.TestCase):
 			plain = sites.Server(http if callable(http) else lambda request: http)
 			self.addCleanup(plain.close)
 		result = report.new(HOST)
-		with sites.internet(plain, secure, self.authority, dns, records, registries):
-			report.run(HOST, seconds, "Tester", result.update, folder)
+		with sites.internet(plain, secure, self.authority, dns, records, registries, quic):
+			report.run(HOST, {"seconds": seconds, "agent": "Tester", "locations": folder, **(settings or {})}, result.update, link, earlier)
 		return result
 
 	def rows(self, result, section):

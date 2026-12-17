@@ -1,6 +1,7 @@
 """Building a report: what is checked, in which order, and what is said about it.
 
-A report is plain data: {"host", "name", "state", "started", "seconds", "error", "sections": [...], "answers": [...], "records": [...], "credit": {...}}.
+A report is plain data: {"host", "name", "state", "started", "seconds", "error", "sections": [...], "answers": [...], "records": [...], "credit": {...}, "link": [...]}.
+link: the sites on the way, when the report was made by following a link.
 answers (headers) and records (DNS) are the raw values, for the ZMI. credit {"text", "url"}: a link that must be shown with the report, or None.
 A section: {"id", "title", "rows"}. A row: {"name", "value", "rating", "advice", "certainty", "source"}, all of them text.
 """
@@ -9,16 +10,23 @@ import re
 import time
 from http import HTTPStatus
 
+from Products.SiteReport import changes
+from Products.SiteReport import http3
+from Products.SiteReport import known
+from Products.SiteReport import links
+from Products.SiteReport import lists
 from Products.SiteReport import locations
 from Products.SiteReport import mail
 from Products.SiteReport import names
 from Products.SiteReport import net
 from Products.SiteReport import network
 from Products.SiteReport import page as pages
+from Products.SiteReport import quantum
 from Products.SiteReport import registry
 from Products.SiteReport import security
 from Products.SiteReport import servers
 from Products.SiteReport import sharing
+from Products.SiteReport import signs
 from Products.SiteReport import technology
 from Products.SiteReport import tls
 from Products.SiteReport.net import clean
@@ -35,9 +43,9 @@ from Products.SiteReport.rows import unknown
 from Products.SiteReport.together import Together
 
 WAITING, RUNNING, DONE, FAILED = "waiting", "running", "done", "failed"
-HALF_YEAR = 15768000
+HALF_YEAR = 180 * 86400
 HSTS, UNENCRYPTED = "Only encrypted (HSTS)", "Unencrypted address"
-ORDER = ("overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology")
+ORDER = (signs.ID, "link", changes.ID, "overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology")
 MAX_RAW = 40000              # characters of raw values kept for the ZMI
 LOOKUPS = 8                  # questions to name servers and registries at the same time
 PLACES = {
@@ -47,7 +55,7 @@ PLACES = {
 
 
 def new(host):
-	return {"host": host, "name": net.show_host(host), "state": WAITING, "started": 0.0, "seconds": 0.0, "error": "", "sections": [], "answers": [], "records": [], "credit": None}
+	return {"host": host, "name": net.show_host(host), "state": WAITING, "started": 0.0, "seconds": 0.0, "error": "", "sections": [], "answers": [], "records": [], "credit": None, "link": [], "texts": changes.TEXTS}
 
 
 def _status(answer):
@@ -95,14 +103,23 @@ def overview(answers, problem, page):
 		rows.append(row("Redirects", steps, INFO if len(answers) < 4 else IMPROVE, "" if len(answers) < 4 else "Each redirect costs time. Lead visitors to the final address in one step."))
 	if problem:
 		rows.append(row("Problem", problem, PROBLEM, "Check where the site redirects to."))
-	rows.append(row("Answer", _status(last), GOOD if last.status < 400 else PROBLEM, "" if last.status < 400 else "The start page answers with an error, at least for this check. Some sites refuse automatic visitors."))
+	if net.refuses(last):
+		rows.append(row("Answer", _status(last), INFO, "", "", f"{net.REFUSES}; visitors with a browser may see it"))
+	else:
+		rows.append(row("Answer", _status(last), GOOD if last.status < 400 else PROBLEM, "" if last.status < 400 else "The start page answers with an error, at least for this check. Some sites refuse automatic visitors."))
+	if last.status >= 400:
+		rows += [unknown(name, net.unreadable(last)) for name in ("Title", "Description", "Language", "Character set")]
+		return section("overview", "Overview", [*rows, _first_answer(answers)])
 	rows.append(row("Title", page.title or "none", INFO if page.title else IMPROVE, "" if page.title else "Give the page a title: browsers and search engines show it."))
 	rows.append(row("Description", page.description or "none", INFO if page.description else IMPROVE, "" if page.description else "Add a description: search engines often show it below the title."))
 	rows.append(row("Language", page.lang or "not stated", INFO if page.lang else IMPROVE, "" if page.lang else "State the language in the html tag: screen readers and translators need it."))
 	if page.charset:
 		rows.append(row("Character set", page.charset.upper(), INFO))
-	rows.append(row("First answer after", f"{answers[0].milliseconds} ms", INFO, "", "", "measured once, from this server, with the name lookup and the connection"))
-	return section("overview", "Overview", rows)
+	return section("overview", "Overview", [*rows, _first_answer(answers)])
+
+
+def _first_answer(answers):
+	return row("First answer after", f"{answers[0].milliseconds} ms", INFO, "", "", "measured once, from this server, with the name lookup and the connection")
 
 
 def server_section(answer, chain):
@@ -165,7 +182,7 @@ def _hsts(answer):
 	age = re.search(r'max-age\s*=\s*"?(\d{1,12})', value, re.I)
 	seconds = int(age.group(1)) if age else 0
 	if seconds < HALF_YEAR:
-		return row(HSTS, value, IMPROVE, "Set max-age to at least half a year, 15768000 seconds.")
+		return row(HSTS, value, IMPROVE, f"Set max-age to at least half a year: 180 days are {HALF_YEAR} seconds.")
 	return row(HSTS, value, GOOD)
 
 
@@ -183,7 +200,17 @@ def _redirect(host, plain, problem):
 	return row(UNENCRYPTED, "shows the site without encryption", PROBLEM, "Redirect every http address to https.")
 
 
-def encryption(host, found, first, plain, plain_problem):
+def quantum_row(step):
+	name = "Post-quantum key exchange"
+	found, why = settled(step)
+	if found is None:
+		return unknown(name, why)
+	if found:
+		return row(name, f"offered ({quantum.NAME})", GOOD)
+	return row(name, "not offered", INFO, "Optional today: it protects recorded traffic from future quantum computers. Current web servers with OpenSSL 3.5 or newer offer it.")
+
+
+def encryption(host, found, first, plain, plain_problem, strong):
 	rows = []
 	if found.other_name:
 		rows.append(row("Trusted", "the issuer is recognised, but the certificate is for a name, not for this address", INFO, "", "", "normal for an address; check the website by its name"))
@@ -206,6 +233,7 @@ def encryption(host, found, first, plain, plain_problem):
 		rows.append(row("Current versions", " and ".join(modern), GOOD if best else IMPROVE, "" if best else "Offer TLS 1.3 too: it is faster and safer."))
 	rows.append(row("Outdated versions", " and ".join(old) + " still accepted" if old else "refused" if not {"TLS 1.1", "TLS 1.0"} & set(unknown) else "could not be checked",
 		IMPROVE if old else INFO if {"TLS 1.1", "TLS 1.0"} & set(unknown) else GOOD, "Switch off TLS 1.0 and 1.1." if old else ""))
+	rows.append(quantum_row(strong))
 	rows.append(row("HTTP/2", "offered" if found.http2 else "not offered", GOOD if found.http2 else IMPROVE, "" if found.http2 else "HTTP/2 loads pages with many files faster."))
 	rows.append(_redirect(host, plain, plain_problem))
 	rows.append(_hsts(first))
@@ -501,19 +529,21 @@ def _fact(found):
 	return {**found, "rating": INFO, "advice": ""}
 
 
-def build_address(address, budget, agent, publish, folder):
+def build_address(address, budget, settings, publish, way):
 	"""Check a public address: where it is, whose it is, and what its web server answers."""
+	agent = settings["agent"]
 	with Together(LOOKUPS) as lookups:
 		for step in [lookups.start(network.public_addresses, domain) for domain in budget.refusals.domains]:
 			budget.refusals.add_addresses(step.result())          # a refused site can't be checked by its address either
 	budget.refusals.check(address, [address])
-	located = locations.look_up(folder, [address])
+	located = locations.look_up(settings.get("locations", ""), [address])
 	resolver = names.Names(budget)
 	chain = servers.Chain()
 	with Together(LOOKUPS) as lookups, Together() as together:
 		steps = _ask_about_addresses([address], located, resolver, lookups.start, budget)
 		start = _StartPage(address, budget, agent, together)
 		certificate = together.start(tls.inspect, address, budget, together)
+		strong = together.start(quantum.offered, address, budget)
 		parts, raw = [], []
 		try:
 			start.wait()
@@ -527,11 +557,13 @@ def build_address(address, budget, agent, publish, folder):
 			parts += [section("overview", "Overview", found), server_section(last, chain)]
 		rows = [row("Address", address, INFO), *_address_rows(steps, located, chain)]
 		parts.insert(1, section("network", "Network", rows))
+		if way is not None:
+			parts.insert(0, links.link_section(way))
 		publish({"sections": list(parts), "answers": raw, "credit": _credit(located)})
 		try:
 			found = certificate.result()
 			found.finish()
-			secured = list(encryption(address, found, start.first, start.plain, start.plain_problem))
+			secured = list(encryption(address, found, start.first, start.plain, start.plain_problem, strong))
 			secured[0]["rows"] = [_fact(r) if r["name"] == UNENCRYPTED else r for r in secured[0]["rows"] if r["name"] != HSTS]          # browsers ignore HSTS for addresses
 			parts += secured
 		except net.SiteError as exc:
@@ -543,15 +575,19 @@ def _credit(located):
 	return locations.CREDIT if located.places or located.systems else None
 
 
-def build(host, seconds, agent, publish, folder="", refused=()):
-	"""Check the host. publish(changes) is called with finished parts; it returns nothing. Only plain data leaves this function."""
-	budget = net.Budget(seconds, net.Refusals(refused))
+def build(host, settings, publish, way=None, earlier=None):
+	"""Check the host. publish(changes) is called with finished parts; it returns nothing. Only plain data leaves this function.
+
+	settings: "seconds", "agent", and optional ones: "locations", "refused", "known", "exempt" and those of lists.look_up. way: the links.Way that led here.
+	earlier(host): an earlier report to compare with, or None.
+	"""
+	budget, agent = net.Budget(settings["seconds"], net.Refusals(settings.get("refused", ()))), settings["agent"]
 	if net.as_address(host):
-		build_address(host, budget, agent, publish, folder)
+		build_address(host, budget, settings, publish, way)
 		return
 	addresses = net.resolve(host)          # before any question to others: a name that isn't public stays here
 	budget.refusals.check(host, addresses)
-	located = locations.look_up(folder, addresses[:network.MOST_ADDRESSES])
+	located = locations.look_up(settings.get("locations", ""), addresses[:network.MOST_ADDRESSES])
 	resolver = names.Names(budget)
 	ready = {}
 
@@ -563,46 +599,74 @@ def build(host, seconds, agent, publish, folder="", refused=()):
 		asked = lookups.start(_ask_about, host, addresses, located, resolver, lookups, budget, agent)
 		start = _StartPage(host, budget, agent, together)
 		certificate = together.start(tls.inspect, host, budget, together)
+		strong = together.start(quantum.offered, host, budget)
+		if way is not None:
+			show(links.link_section(way))
 		start.wait()
 		answers = start.answers
 		last = answers[-1]
 		origin = net.origin("https" if last.secure else "http", last.host)
 		contact = together.start(security.fetch_contact, origin, budget, agent)
 		files = together.start(sharing.fetch_files, origin, budget, agent)
+		reply = lookups.start(http3.answers, last.host, budget)
+		record = lookups.start(http3.in_dns, resolver.ask, last.host)
 		page = pages.read(last)
-		readable = page.html and last.status < 400
+		unread = net.unreadable(last) or ("" if page.html else "the start page is not an HTML page")
 		chain = servers.analyse(last, page)
 		show(overview(answers, start.problem, page), server_section(last, chain), answers=start.raw())
 		steps, domain = asked.result()
+		known_names = known.parse(settings.get("known") or known.DEFAULT)
+		named = lookups.start(lists.look_up, host, domain, settings, budget, {d for k in known_names for d in k.domains})
 		show(network_section(addresses, domain, steps, located, chain), credit=_credit(located))
+		facts = signs.Facts()
+		facts.secure, facts.way, facts.refuses = False, way, bool(last.status in (403, 429) or net.refuses(last))
+		facts.pages = [(last.url, page)] + ([(way.url, way.page)] if way is not None else [])
 		try:
 			found = certificate.result()
 			found.finish()
-			encrypted = list(encryption(host, found, start.first, start.plain, start.plain_problem))
+			facts.secure, facts.trusted = True, found.trusted
+			encrypted = list(encryption(host, found, start.first, start.plain, start.plain_problem, strong))
 			encrypted[0]["rows"].append(caa_row(steps["caa"]))
 		except net.SiteError as exc:
 			encrypted = [section("encryption", "Encryption (SSL/TLS)", [
 				row("Encryption", str(exc), PROBLEM, "Offer the site over https with a valid certificate."), _redirect(host, start.plain, start.plain_problem),
 			])]
 		show(*encrypted)
-		show(security.security_section(answers, page, readable, contact), sharing.sharing_section(last, page, readable, files), technology.technology_section(last, page, readable, domain, chain))
+		show(security.security_section(answers, page, unread, contact), sharing.sharing_section(last, page, unread, files), technology.technology_section(last, page, unread, domain, chain, http3.http3_row(last, record, reply)))
 		show(mail_section(domain, steps))
+		registration, _why = settled(steps["registry"])
+		facts.registered = registration["registered"] if registration else None
+		receivers, _why = settled(steps["receivers"])
+		facts.takes_mail = None if receivers is None else any(name for _preference, name in receivers)
+		facts.reports = named.result()
+		show(signs.warnings(host, domain, known_names, settings.get("exempt", ()), facts))
+	old = earlier(host) if earlier is not None else None
+	if old is not None and old.get("texts") == changes.TEXTS:
+		show(changes.changes(old, list(ready.values())))
 	publish({"records": raw_records(resolver.asked())})
 
 
-def run(host, seconds, agent, publish, folder="", refused=()):
-	"""build() with its state, time and errors. Never raises."""
+def run(host, settings, publish, link="", earlier=None):
+	"""build() with its state, time and errors. Never raises. link: an address to follow first, from net.parse_entry; the report is then about the last site on the way."""
 	import logging
 
 	started = time.monotonic()
 	publish({"state": RUNNING, "started": time.time()})
+	way = None
 	try:
-		build(host, seconds, agent, publish, folder, refused)
-		changes = {"state": DONE}
+		if link:
+			try:
+				way = links.follow(link, net.Budget(min(links.SECONDS, settings["seconds"]), net.Refusals(settings.get("refused", ()))), settings["agent"])
+			except net.SiteError as exc:
+				raise net.SiteError(f"the link could not be opened: {exc}") from None
+			host = way.hosts[-1]
+			publish({"host": host, "name": net.show_host(host), "link": list(way.hosts)})
+		build(host, settings, publish, way, earlier)
+		end = {"state": DONE}
 	except net.SiteError as exc:
-		changes = {"state": FAILED, "error": str(exc)}
+		end = {"state": FAILED, "error": str(exc)}
 	except Exception:
 		logging.getLogger("SiteReport").exception("report for %s", host)
-		changes = {"state": FAILED, "error": "an unexpected error; the details are in this server's log"}
-	changes["seconds"] = round(time.monotonic() - started, 1)
-	publish(changes)
+		end = {"state": FAILED, "error": "an unexpected error; the details are in this server's log"}
+	end["seconds"] = round(time.monotonic() - started, 1)
+	publish(end)

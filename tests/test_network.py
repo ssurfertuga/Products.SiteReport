@@ -138,7 +138,7 @@ class Rows(Base):
 
 	def test_no_answers_dont_stop_the_report(self):
 		result = self.check(sites.answer(), records={f"{n} {k}": None for n in ("site.example", "_dmarc.site.example", "_mta-sts.site.example", "_smtp._tls.site.example") for k in ("SOA", "NS", "DS", "DNSKEY", "CAA", "MX", "TXT")})
-		self.assertEqual((result["state"], [s["id"] for s in result["sections"]]), (report.DONE, ["overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology"]))
+		self.assertEqual((result["state"], [s["id"] for s in result["sections"]]), (report.DONE, ["warnings", "overview", "network", "servers", "encryption", "certificate", "chain", "mail", "security", "sharing", "technology"]))
 		self.assertIn("could not be checked", [r["value"] for r in self.rows(result, "mail").values()])
 
 	def test_caa(self):
@@ -179,7 +179,7 @@ class Rows(Base):
 			self.addCleanup(plain.close)
 			result = report.new("site.example")
 			with sites.internet(plain, secure, self.authority, records={"site.example SOA": [SOA], **records}):
-				report.run("site.example", 20, "Tester", result.update)
+				report.run("site.example", {"seconds": 20, "agent": "Tester"}, result.update)
 			rows = self.rows(result, "mail")
 			self.assertEqual((rows["Encrypted delivery (MTA-STS)"]["rating"], rows["Reports on delivery (TLS-RPT)"]["value"]), (rating, "on"), mode)
 		row = self.mail(records)["Encrypted delivery (MTA-STS)"]          # the certificate is for another name

@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Products.SiteReport"
-version = "1.0.2"
+version = "1.1.0"
 description = "Zope product: reports on any website, in the ZMI and inside your own site: network, location, servers, encryption, mail, security and sharing, with a rating and advice on each line. Visitors can check a site again and send the report by email; limits, captcha support and protection of private networks are built in."
-readme = "README.md"
+dynamic = ["readme"]
 requires-python = ">=3.12"
 license = "ZPL-2.1"
 license-files = ["src/Products/SiteReport/LICENSE.txt", "src/Products/SiteReport/COPYRIGHT.txt"]
@@ -29,6 +29,7 @@ classifiers = [
 
 [project.optional-dependencies]
 mail = ["Products.MailHost"]
+pdf = ["reportlab>=4.2"]
 
 [project.entry-points."zinsync.types"]
 site-report = "Products.SiteReport.zinsync:SiteReportHandler"
@@ -45,3 +46,6 @@ namespaces = true
 
 [tool.setuptools.package-data]
 "Products.SiteReport" = ["www/*.dtml", "LICENSE.txt", "COPYRIGHT.txt"]
+
+[tool.setuptools.dynamic]
+readme = { file = ["README.md", "CHANGES.md"], content-type = "text/markdown" }

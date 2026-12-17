@@ -1,0 +1,29 @@
+<dtml-comment>The page at the address of the object itself, for websites without a page of their own for it. All values come from one mapping.</dtml-comment><dtml-with sitereport_data mapping><!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<title><dtml-var p_title html_quote></title>
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="stylesheet" href="<dtml-var p_styles html_quote>">
+		<style>
+			:root {
+				color-scheme: dark light;
+			}
+
+			body {
+				max-width: 60rem;
+				margin: 2rem auto;
+				padding: 0 1rem;
+				font: 1rem/1.5 system-ui, sans-serif;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1><dtml-var p_title html_quote></h1>
+			<dtml-comment>Made by report_html, which quotes everything.</dtml-comment>
+			<dtml-var p_report>
+		</main>
+	</body>
+</html>
+</dtml-with>

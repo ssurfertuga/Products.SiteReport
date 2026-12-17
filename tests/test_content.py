@@ -128,7 +128,7 @@ class Content(Base):
 			headers=['Alt-Svc: h3=":443"; ma=86400'], records={"site.example SOA": ["ns.example. h.example. 1 2 3 4 5"]})
 		self.assertEqual(rows["Loaded from other sites"]["value"], "www.google-analytics.com, notgoogle-analytics.com, fonts.googleapis.com, www.youtube.com, consent.cookiebot.com")
 		self.assertEqual(rows["Statistics and advertising"]["value"], "Google Analytics, Meta Pixel")          # Hotjar waits for consent
-		self.assertEqual([rows[n]["value"] for n in ("Consent tool", "Embedded services", "Fonts", "Foreign scripts without a checksum", "Built with", "HTTP/3")], ["Cookiebot", "YouTube", "from Google's servers", "2", "jQuery 3.4.1", "offered"])
+		self.assertEqual([rows[n]["value"] for n in ("Consent tool", "Embedded services", "Fonts", "Foreign scripts without a checksum", "Built with", "HTTP/3")], ["Cookiebot", "YouTube", "from Google's servers", "2", "jQuery 3.4.1", "announced, but there was no answer to our question"])
 		self.assertEqual(rows["Built with"]["rating"], "improve")
 
 	def test_compression(self):
@@ -153,7 +153,7 @@ class Content(Base):
 		for body in nasty:
 			with self.subTest(body=body[:60]):
 				result = self.check(routes({}, HEAD + body))
-				self.assertEqual((result["state"], len(result["sections"])), (report.DONE, 10))
+				self.assertEqual((result["state"], len(result["sections"])), (report.DONE, 11))
 				self.assertLess(result["seconds"], 5)
 				self.assertLess(len(json.dumps(result)), 300000)
 

@@ -15,6 +15,16 @@
 		<dtml-elif r_error>
 			<p class="sitereport-error" role="alert"><dtml-var r_error html_quote></p>
 		</dtml-if>
+		<dtml-if r_part>
+			<div class="sitereport-note sitereport-part">
+				<p>Only the site <dtml-var r_name html_quote> was checked, not the page you entered. A short link can lead to another site.</p>
+				<dtml-if r_follow>
+					<dtml-comment>The button belongs to the form above, so its additions (a captcha) are sent too. Its value is a token: the link itself is never in the page.</dtml-comment>
+					<button type="submit" form="sitereport-form" name="site_report_follow" value="<dtml-var r_follow html_quote>">Where does this link lead?</button>
+					<p><small>This opens the link from our server, not from your browser. Its sender can see that it was opened, and opening can trigger something, such as ending a subscription.</small></p>
+				</dtml-if>
+			</div>
+		</dtml-if>
 		<dtml-if r_counts>
 			<p class="sitereport-time">Checked on <time datetime="<dtml-var r_stamp html_quote>"><dtml-var r_time html_quote></time></p>
 			<dtml-if r_again>
@@ -25,6 +35,9 @@
 						<span class="sitereport-wait">possible from <time datetime="<dtml-var r_from_stamp html_quote>"><dtml-var r_from html_quote></time></span>
 					</dtml-if>
 				</p>
+			</dtml-if>
+			<dtml-if r_pdf>
+				<p class="sitereport-topdf"><a href="<dtml-var r_pdf html_quote>" rel="nofollow">Download as PDF</a></p>
 			</dtml-if>
 			<dtml-if r_mail>
 				<p class="sitereport-tomail"><a href="<dtml-var r_mail html_quote>" rel="nofollow">Send by email</a></p>

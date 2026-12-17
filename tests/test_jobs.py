@@ -25,7 +25,7 @@ class Jobs(unittest.TestCase):
 		self.gate, self.running, self.most_running = threading.Event(), 0, 0
 		lock = threading.Lock()
 
-		def run(host, seconds, agent, publish, folder, refused):
+		def run(host, settings, publish, link="", earlier=None):
 			with lock:
 				self.running += 1
 				self.most_running = max(self.most_running, self.running)

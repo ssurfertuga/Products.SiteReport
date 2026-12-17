@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+from Products.SiteReport import http3
 from Products.SiteReport import names as names_module
 from Products.SiteReport import net
 from Products.SiteReport import registry
@@ -127,11 +128,11 @@ def slowly(data, pause=0.2):
 
 
 @contextlib.contextmanager
-def internet(http=None, https=None, authority=None, names=None, records=None, registries=None):
+def internet(http=None, https=None, authority=None, names=None, records=None, registries=None, quic=None):
 	"""In this block every name leads to the given servers. names: host -> addresses, for those that differ.
 
 	records: {"name TYPE": [records as text]}, or None for "no answer"; a name in the list secure has verified answers, one in the list failing only a failure (SERVFAIL) while signatures are verified.
-	registries: {address: answer of the registry}.
+	registries: {address: answer of the registry}. quic: port on this computer that answers questions over UDP; None: nothing answers.
 	"""
 	dialled = []
 	records = records or {}
@@ -159,7 +160,15 @@ def internet(http=None, https=None, authority=None, names=None, records=None, re
 			raise ConnectionRefusedError()
 		return socket.create_connection(("127.0.0.1", server.port), timeout)
 
+	def open_socket(address):
+		if quic is None:
+			raise ConnectionRefusedError()
+		sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+		sock.connect(("127.0.0.1", quic))
+		return sock
+
 	patches = [
+		mock.patch.object(http3, "open_socket", open_socket),
 		mock.patch.object(net, "lookup", lambda host: (names or {}).get(host, [PUBLIC])),
 		mock.patch.object(net, "dial", dial),
 		mock.patch.object(names_module, "query", query),

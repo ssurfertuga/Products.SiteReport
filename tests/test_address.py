@@ -21,7 +21,7 @@ class Addresses(Base):
 				self.addCleanup(server.close)
 		result = report.new(host)
 		with sites.internet(plain, secure, self.authority, dns, records) as self.dialled:
-			report.run(host, 20, "Tester", result.update, str(self.folder), refused)
+			report.run(host, {"seconds": 20, "agent": "Tester", "locations": str(self.folder), "refused": refused}, result.update)
 		self.requests = (secure or plain).requests if secure or plain else []
 		return result
 
